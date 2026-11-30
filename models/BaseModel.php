@@ -1,8 +1,11 @@
 <?php
+
 /**
- * BaseModel
- * Kelas induk (abstract) untuk semua model.
- * Menyimpan koneksi PDO + helper dasar supaya tidak ditulis berulang.
+ * BaseModel — Kelas induk (abstract) untuk semua model database.
+ *
+ * Menyimpan koneksi PDO dan helper query bersama agar setiap model
+ * menggunakan pengamanan prepared statement dan pola pengambilan data yang sama,
+ * sehingga tidak perlu ditulis berulang.
  *
  * Koneksi memakai konstanta DB_HOST, DB_NAME, DB_USER, DB_PASS jika sudah
  * didefinisikan (mis. di config.php). Jika belum, dipakai default XAMPP.
@@ -11,25 +14,10 @@
  */
 abstract class BaseModel
 {
-    /** @var PDO */
-    protected $db;
-
-    /** @var PDO|null koneksi bersama */
-    private static $shared = null;
-
-
-/**
- * Kelas dasar semua model database.
- *
- * Kelas ini menampung koneksi PDO dan helper query bersama agar setiap model
- * menggunakan pengamanan prepared statement dan pola pengambilan data yang sama.
- */
-abstract class BaseModel
-{
-    /** Koneksi database yang digunakan oleh model turunan. */
+    /** @var PDO Koneksi database yang digunakan oleh model turunan. */
     protected PDO $db;
 
-    /** Koneksi default bersama agar semua model dapat berbagi transaksi. */
+    /** @var PDO|null Koneksi default bersama agar semua model dapat berbagi transaksi. */
     private static ?PDO $sharedConnection = null;
 
     /**
@@ -42,9 +30,6 @@ abstract class BaseModel
         $this->db = $db ?? self::connect();
     }
 
-    private static function connect(): PDO
-    {
-        if (self::$shared === null) {
     /**
      * Buat satu koneksi PDO ke MySQL berdasarkan konstanta konfigurasi.
      *
@@ -61,7 +46,7 @@ abstract class BaseModel
 
             $dsn = "mysql:host={$host};dbname={$name};charset=utf8mb4";
 
-            self::$shared = new PDO($dsn, $user, $pass, [
+            self::$sharedConnection = new PDO($dsn, $user, $pass, [
                 PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
                 PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
                 PDO::ATTR_EMULATE_PREPARES   => false,
@@ -69,35 +54,15 @@ abstract class BaseModel
                 PDO::MYSQL_ATTR_FOUND_ROWS   => true,
             ]);
         }
-        return self::$shared;
-    }
-
-    /** Jalankan query (prepared statement) dan kembalikan statement-nya. */
-    protected function execute(string $sql, array $params = []): PDOStatement
-    {
-        $stmt = $this->db->prepare($sql);
-        $stmt->execute($params);
-        return $stmt;
-    }
-
-    /** Ambil semua baris hasil query. */
-            $dsn = "mysql:host={$host};dbname={$name};charset=utf8mb4";
-
-            self::$sharedConnection = new PDO($dsn, $user, $pass, [
-                PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
-                PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-                PDO::ATTR_EMULATE_PREPARES => false,
-                PDO::MYSQL_ATTR_FOUND_ROWS => true,
-            ]);
-        }
 
         return self::$sharedConnection;
     }
 
     /**
-     * Siapkan dan jalankan query dengan parameter terikat.
+     * Siapkan dan jalankan query (prepared statement) dengan parameter terikat,
+     * lalu kembalikan statement-nya.
      *
-     * @param string $sql Query SQL dengan placeholder tanda tanya.
+     * @param string $sql Query SQL dengan placeholder tanda tanya atau named parameter.
      * @param array $params Nilai parameter sesuai urutan placeholder.
      */
     protected function execute(string $sql, array $params = []): PDOStatement
@@ -109,7 +74,7 @@ abstract class BaseModel
     }
 
     /**
-     * Jalankan query SELECT dan kembalikan seluruh baris sebagai array.
+     * Jalankan query SELECT dan kembalikan seluruh baris hasil query sebagai array.
      *
      * @param string $sql Query SELECT dengan placeholder.
      * @param array $params Nilai parameter sesuai urutan placeholder.
@@ -120,16 +85,8 @@ abstract class BaseModel
         return $this->execute($sql, $params)->fetchAll();
     }
 
-    /** Ambil satu baris, atau null jika tidak ada. */
-    protected function fetchOne(string $sql, array $params = []): ?array
-    {
-        $row = $this->execute($sql, $params)->fetch();
-        return $row === false ? null : $row;
-    }
-
-    /** ID auto increment dari INSERT terakhir. */
     /**
-     * Jalankan query SELECT dan kembalikan satu baris, atau null bila kosong.
+     * Jalankan query SELECT dan kembalikan satu baris, atau null bila tidak ada/kosong.
      *
      * @param string $sql Query SELECT dengan placeholder.
      * @param array $params Nilai parameter sesuai urutan placeholder.
@@ -143,7 +100,7 @@ abstract class BaseModel
     }
 
     /**
-     * Ambil ID otomatis yang dibuat oleh INSERT terakhir pada koneksi ini.
+     * Ambil ID auto increment yang dibuat oleh INSERT terakhir pada koneksi ini.
      */
     protected function lastInsertId(): int
     {
@@ -162,11 +119,12 @@ abstract class BaseModel
         return $this->db->commit();
     }
 
-    /** Rollback hanya jika memang sedang ada transaksi aktif. */
-    /** Batalkan transaksi hanya jika koneksi sedang berada di dalam transaksi. */
+    /**
+     * Rollback / batalkan transaksi hanya jika koneksi memang sedang berada
+     * di dalam transaksi aktif.
+     */
     public function rollBack(): bool
     {
         return $this->db->inTransaction() ? $this->db->rollBack() : false;
     }
-}
 }
