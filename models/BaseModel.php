@@ -1,4 +1,22 @@
 <?php
+/**
+ * BaseModel
+ * Kelas induk (abstract) untuk semua model.
+ * Menyimpan koneksi PDO + helper dasar supaya tidak ditulis berulang.
+ *
+ * Koneksi memakai konstanta DB_HOST, DB_NAME, DB_USER, DB_PASS jika sudah
+ * didefinisikan (mis. di config.php). Jika belum, dipakai default XAMPP.
+ * Satu koneksi dipakai bersama oleh semua model (singleton), sehingga
+ * transaksi tetap konsisten walaupun melibatkan beberapa model.
+ */
+abstract class BaseModel
+{
+    /** @var PDO */
+    protected $db;
+
+    /** @var PDO|null koneksi bersama */
+    private static $shared = null;
+
 
 /**
  * Kelas dasar semua model database.
@@ -24,6 +42,9 @@ abstract class BaseModel
         $this->db = $db ?? self::connect();
     }
 
+    private static function connect(): PDO
+    {
+        if (self::$shared === null) {
     /**
      * Buat satu koneksi PDO ke MySQL berdasarkan konstanta konfigurasi.
      *
@@ -37,6 +58,29 @@ abstract class BaseModel
             $name = defined('DB_NAME') ? DB_NAME : 'db_bengkel_motor';
             $user = defined('DB_USER') ? DB_USER : 'root';
             $pass = defined('DB_PASS') ? DB_PASS : '';
+
+            $dsn = "mysql:host={$host};dbname={$name};charset=utf8mb4";
+
+            self::$shared = new PDO($dsn, $user, $pass, [
+                PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
+                PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+                PDO::ATTR_EMULATE_PREPARES   => false,
+                // rowCount() mengembalikan jumlah baris yang COCOK (bukan hanya yang berubah)
+                PDO::MYSQL_ATTR_FOUND_ROWS   => true,
+            ]);
+        }
+        return self::$shared;
+    }
+
+    /** Jalankan query (prepared statement) dan kembalikan statement-nya. */
+    protected function execute(string $sql, array $params = []): PDOStatement
+    {
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute($params);
+        return $stmt;
+    }
+
+    /** Ambil semua baris hasil query. */
             $dsn = "mysql:host={$host};dbname={$name};charset=utf8mb4";
 
             self::$sharedConnection = new PDO($dsn, $user, $pass, [
@@ -76,6 +120,14 @@ abstract class BaseModel
         return $this->execute($sql, $params)->fetchAll();
     }
 
+    /** Ambil satu baris, atau null jika tidak ada. */
+    protected function fetchOne(string $sql, array $params = []): ?array
+    {
+        $row = $this->execute($sql, $params)->fetch();
+        return $row === false ? null : $row;
+    }
+
+    /** ID auto increment dari INSERT terakhir. */
     /**
      * Jalankan query SELECT dan kembalikan satu baris, atau null bila kosong.
      *
@@ -110,9 +162,11 @@ abstract class BaseModel
         return $this->db->commit();
     }
 
+    /** Rollback hanya jika memang sedang ada transaksi aktif. */
     /** Batalkan transaksi hanya jika koneksi sedang berada di dalam transaksi. */
     public function rollBack(): bool
     {
         return $this->db->inTransaction() ? $this->db->rollBack() : false;
     }
+}
 }
