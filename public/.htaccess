@@ -1,0 +1,11 @@
+# Line 1: Mengaktifkan mesin penulisan ulang URL (URL Rewriting) pada server Apache.
+RewriteEngine On
+
+# Line 4: Kondisi 1 — Jika URL yang diminta BUKAN merupakan nama file asli yang ada di server (misal style.css atau logo.png)...
+RewriteCond %{REQUEST_FILENAME} !-f
+
+# Line 7: Kondisi 2 — ...dan BUKAN merupakan nama folder asli yang ada di server...
+RewriteCond %{REQUEST_FILENAME} !-d
+
+# Line 10: ...maka alihkan seluruh permintaan tersebut secara internal ke file public/index.php (line 1) untuk diproses oleh Router.
+RewriteRule ^ index.php [L]
