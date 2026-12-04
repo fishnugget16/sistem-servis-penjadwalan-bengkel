@@ -1,28 +1,67 @@
 <?php
+/**
+ * ============================================================================
+ * FILE: models/KatalogModel.php
+ * DESKRIPSI: Model Akses Master Katalog Jasa Servis (LAYANAN) & Suku Cadang (SPAREPART).
+ * ============================================================================
+ * CARA KERJA:
+ * Menyediakan operasi baca dan CRUD untuk tabel master LAYANAN dan SPAREPART,
+ * termasuk validasi teks UTF-8, validasi nominal DECIMAL(12,2), validasi kategori ENUM,
+ * serta restock stok sparepart secara atomik di level SQL.
+ *
+ * KETERGANTUNGAN:
+ * - Mewarisi: file models/BaseModel.php line 35
+ * - Tabel DB: LAYANAN (file query/database/database.sql line 287),
+ *   SPAREPART (file query/database/database.sql line 310)
+ * - Dipanggil oleh:
+ *   - file controllers/AdminKatalogController.php line 42 (kelola layanan, sparepart, restock)
+ *   - file controllers/PesananController.php line 41 (tampilkan katalog & validasi item order)
+ *
+ * DAMPAK BILA DIEDIT:
+ * - Bila konstanta KATEGORI_LAYANAN diubah, sesuaikan ENUM di file query/database/database.sql line 287
+ *   dan dropdown di file views/admin/kelola_layanan.php line 4.
+ * - Bila nama kolom pada query SELECT diubah, cek pemakainya di file views/admin/kelola_layanan.php line 4,
+ *   file views/admin/kelola_sparepart.php line 4, dan file views/pelanggan/order_form.php line 4.
+ * ============================================================================
+ */
 
+// Memuat kelas induk BaseModel (lihat di file models/BaseModel.php line 35).
 require_once __DIR__ . '/BaseModel.php';
 
 /**
- * Akses master katalog jasa servis dan suku cadang.
- *
- * Tabel: LAYANAN dan SPAREPART.
+ * Kelas KatalogModel
+ * Mengelola seluruh query dan validasi katalog LAYANAN dan SPAREPART.
  */
 class KatalogModel extends BaseModel
 {
-    /** Kategori yang sesuai dengan ENUM kolom LAYANAN.kategori. */
+    /**
+     * Daftar kategori valid sesuai definisi ENUM kolom LAYANAN.kategori di file query/database/database.sql line 287.
+     * DAMPAK BILA DIEDIT: Harus sama persis dengan opsi di file views/admin/kelola_layanan.php line 4.
+     */
     private const KATEGORI_LAYANAN = [
         'perawatan_rutin',
         'perbaikan_berat',
         'emergency_call',
     ];
 
+    // =========================================================================
+    // BAGIAN 1: KATALOG LAYANAN JASA (TABEL LAYANAN)
+    // =========================================================================
+
     /**
-     * Ambil seluruh layanan dengan nama kolom sesuai skema database.
+     * getAllLayanan()
+     * Mengambil seluruh daftar layanan jasa diurutkan berdasarkan abjad nama_layanan (A-Z).
      *
-     * @return array<int, array<string, mixed>>
+     * KETERGANTUNGAN:
+     * - Dipanggil oleh:
+     *   - AdminKatalogController::kelolaLayanan() (lihat di file controllers/AdminKatalogController.php line 148)
+     *   - PesananController::renderForm() (lihat di file controllers/PesananController.php line 246)
+     *
+     * @return array<int, array<string, mixed>> Daftar seluruh layanan.
      */
     public function getAllLayanan(): array
     {
+        // Mengambil kolom lengkap LAYANAN terurut menaik berdasarkan nama_layanan.
         return $this->fetchAll(
             'SELECT id_layanan, nama_layanan, kategori, tarif_dasar
                FROM LAYANAN
@@ -31,12 +70,20 @@ class KatalogModel extends BaseModel
     }
 
     /**
-     * Cari layanan berdasarkan ID.
+     * getLayananById()
+     * Mencari satu layanan jasa berdasarkan Primary Key id_layanan.
      *
-     * @return array<string, mixed>|null
+     * KETERGANTUNGAN:
+     * - Dipanggil oleh:
+     *   - AdminKatalogController::kelolaLayanan() (lihat di file controllers/AdminKatalogController.php line 148)
+     *   - PesananController::store() (lihat di file controllers/PesananController.php line 74)
+     *
+     * @param int $idLayanan ID layanan yang dicari.
+     * @return array<string, mixed>|null Baris data layanan, atau null jika tidak ditemukan.
      */
     public function getLayananById(int $idLayanan): ?array
     {
+        // Menjalankan SELECT terparameterisasi berdasarkan id_layanan.
         return $this->fetchOne(
             'SELECT id_layanan, nama_layanan, kategori, tarif_dasar
                FROM LAYANAN
@@ -46,54 +93,71 @@ class KatalogModel extends BaseModel
     }
 
     /**
-     * Tambahkan layanan baru dan kembalikan ID otomatisnya.
+     * createLayanan()
+     * Memvalidasi dan menambahkan layanan jasa baru ke tabel LAYANAN lalu mengembalikan ID-nya.
      *
-     * Data wajib: nama_layanan dan tarif_dasar. kategori bersifat opsional;
-     * bila tidak dikirim, layanan baru dikelompokkan sebagai perawatan_rutin,
-     * kategori default yang dipilih untuk formulir lama yang belum memilikinya.
+     * CARA KERJA:
+     * 1. Validasi nama_layanan (wajib, maks 150 karakter) melalui requiredText() (line 366).
+     * 2. Validasi tarif_dasar (menerima alias lama 'harga') melalui moneyValue() (line 406).
+     * 3. Mengambil kategori (default 'perawatan_rutin') lalu cek ENUM via assertKategori() (line 439).
+     * 4. Menjalankan INSERT INTO LAYANAN dan mengembalikan lastInsertId().
      *
-     * tarif_dasar juga menerima nama lama "harga" agar formulir terdahulu tetap
-     * dapat digunakan. Kolom deskripsi tidak disimpan karena tidak ada di skema.
+     * KETERGANTUNGAN:
+     * - Dipanggil oleh: AdminKatalogController::storeLayanan() (lihat di file controllers/AdminKatalogController.php line 169).
      *
-     * @param array<string, mixed> $data Data layanan dari formulir.
-     * @return int ID layanan yang baru dibuat.
-     * @throws InvalidArgumentException bila data tidak sesuai skema.
+     * @param array<string, mixed> $data Input dari bacaInputLayanan() di Controller.
+     * @return int id_layanan yang baru dibuat.
+     * @throws InvalidArgumentException Bila data tidak memenuhi aturan validasi.
      */
     public function createLayanan(array $data): int
     {
+        // Validasi nama layanan wajib diisi dan panjang maksimal 150 karakter UTF-8.
         $nama = $this->requiredText($data, 'nama_layanan', 150);
+        // Validasi nominal tarif_dasar (fallback ke key 'harga' untuk kompatibilitas form lama).
         $tarif = $this->moneyValue($data['tarif_dasar'] ?? $data['harga'] ?? null, 'Tarif dasar');
+        // Gunakan kategori dari form, atau default 'perawatan_rutin' jika tidak dikirim.
         $kategori = $data['kategori'] ?? 'perawatan_rutin';
+        // Pastikan nilai kategori termasuk ENUM yang sah.
         $this->assertKategori((string) $kategori);
 
+        // Simpan layanan baru ke tabel LAYANAN.
         $this->execute(
             'INSERT INTO LAYANAN (nama_layanan, kategori, tarif_dasar) VALUES (?, ?, ?)',
             [$nama, $kategori, $tarif]
         );
 
+        // Kembalikan ID layanan baru dari AUTO_INCREMENT.
         return $this->lastInsertId();
     }
 
     /**
-     * Perbarui nama, tarif, dan kategori layanan.
+     * updateLayanan()
+     * Memperbarui nama, tarif_dasar, dan kategori layanan jasa berdasarkan id_layanan.
      *
-     * Jika kategori tidak disertakan, kategori lama tidak diubah. Tarif lama
-     * bernama "harga" tetap diterima sebagai alias untuk tarif_dasar.
+     * CARA KERJA:
+     * Jika $data['kategori'] tidak disertakan (null), SQL COALESCE(?, kategori) menjaga
+     * nilai kategori lama tetap utuh tanpa tertimpa NULL.
      *
-     * @param array<string, mixed> $data Data kolom layanan yang akan disimpan.
-     * @return bool false jika ID layanan tidak ditemukan.
-     * @throws InvalidArgumentException bila data tidak sesuai skema.
+     * KETERGANTUNGAN:
+     * - Dipanggil oleh: AdminKatalogController::updateLayanan() (lihat di file controllers/AdminKatalogController.php line 200).
+     *
+     * @param int                  $idLayanan ID layanan yang akan diubah.
+     * @param array<string, mixed> $data      Data input baru.
+     * @return bool False jika id_layanan tidak ditemukan di tabel LAYANAN.
      */
     public function updateLayanan(int $idLayanan, array $data): bool
     {
+        // Validasi nama_layanan dan tarif_dasar (alias 'harga' tetap didukung).
         $nama = $this->requiredText($data, 'nama_layanan', 150);
         $tarif = $this->moneyValue($data['tarif_dasar'] ?? $data['harga'] ?? null, 'Tarif dasar');
         $kategori = $data['kategori'] ?? null;
 
+        // Jika kategori dikirim, validasi nilainya terhadap whitelist KATEGORI_LAYANAN.
         if ($kategori !== null) {
             $this->assertKategori((string) $kategori);
         }
 
+        // Eksekusi UPDATE; COALESCE(?, kategori) memakai nilai baru jika non-null, atau mempertahankan kolom lama jika null.
         $statement = $this->execute(
             'UPDATE LAYANAN
                 SET nama_layanan = ?, tarif_dasar = ?,
@@ -102,27 +166,52 @@ class KatalogModel extends BaseModel
             [$nama, $tarif, $kategori, $idLayanan]
         );
 
+        // True jika baris dengan id_layanan tersebut ditemukan.
         return $statement->rowCount() > 0;
     }
 
     /**
-     * Hapus layanan; constraint database akan menolak jika layanan telah dipakai.
+     * deleteLayanan()
+     * Menghapus satu layanan dari katalog master LAYANAN.
+     *
+     * CARA KERJA:
+     * Jika layanan pernah dipesan (ada di DETAIL_LAYANAN_PESANAN), constraint FK fk_dlp_layanan
+     * (ON DELETE RESTRICT di file query/database/database.sql line 405) akan menolak
+     * dengan PDOException error 1451 yang kemudian ditangkap oleh AdminKatalogController::deleteLayanan().
+     *
+     * KETERGANTUNGAN:
+     * - Dipanggil oleh: AdminKatalogController::deleteLayanan() (lihat di file controllers/AdminKatalogController.php line 228).
+     *
+     * @param int $idLayanan ID layanan yang akan dihapus.
+     * @return bool True jika terhapus, false jika ID tidak ditemukan.
      */
     public function deleteLayanan(int $idLayanan): bool
     {
+        // Jalankan DELETE dan periksa apakah ada baris yang terhapus.
         return $this->execute(
             'DELETE FROM LAYANAN WHERE id_layanan = ?',
             [$idLayanan]
         )->rowCount() > 0;
     }
 
+    // =========================================================================
+    // BAGIAN 2: KATALOG SUKU CADANG (TABEL SPAREPART)
+    // =========================================================================
+
     /**
-     * Ambil seluruh suku cadang berikut harga dan stok fisik.
+     * getAllSparepart()
+     * Mengambil seluruh daftar suku cadang beserta stok fisik dan harganya (urut nama A-Z).
      *
-     * @return array<int, array<string, mixed>>
+     * KETERGANTUNGAN:
+     * - Dipanggil oleh:
+     *   - AdminKatalogController::kelolaSparepart() (lihat di file controllers/AdminKatalogController.php line 255)
+     *   - PesananController::renderForm() (lihat di file controllers/PesananController.php line 246)
+     *
+     * @return array<int, array<string, mixed>> Daftar seluruh sparepart.
      */
     public function getAllSparepart(): array
     {
+        // Mengambil kolom id_sparepart, nama, stok, harga, updated_at terurut abjad.
         return $this->fetchAll(
             'SELECT id_sparepart, nama, stok, harga, updated_at
                FROM SPAREPART
@@ -131,12 +220,20 @@ class KatalogModel extends BaseModel
     }
 
     /**
-     * Cari suku cadang berdasarkan ID.
+     * getSparepartById()
+     * Mencari satu suku cadang berdasarkan Primary Key id_sparepart.
      *
-     * @return array<string, mixed>|null
+     * KETERGANTUNGAN:
+     * - Dipanggil oleh:
+     *   - AdminKatalogController::kelolaSparepart() (lihat di file controllers/AdminKatalogController.php line 255)
+     *   - PesananController::store() (lihat di file controllers/PesananController.php line 74)
+     *
+     * @param int $idSparepart ID sparepart yang dicari.
+     * @return array<string, mixed>|null Baris data sparepart, atau null jika tidak ditemukan.
      */
     public function getSparepartById(int $idSparepart): ?array
     {
+        // Menjalankan SELECT terparameterisasi berdasarkan id_sparepart.
         return $this->fetchOne(
             'SELECT id_sparepart, nama, stok, harga, updated_at
                FROM SPAREPART
@@ -146,45 +243,64 @@ class KatalogModel extends BaseModel
     }
 
     /**
-     * Tambahkan suku cadang baru, termasuk harga dan stok awal opsional.
+     * createSparepart()
+     * Memvalidasi dan menambahkan item suku cadang baru ke tabel SPAREPART.
      *
-     * Skema memberi nilai awal stok 0. Alias nama_sparepart dan harga_satuan
-     * diterima agar cocok dengan formulir versi sebelumnya.
+     * CARA KERJA:
+     * 1. Validasi nama (juga menerima alias 'nama_sparepart') maks 150 karakter.
+     * 2. Validasi harga (juga menerima alias 'harga_satuan') format DECIMAL(12,2).
+     * 3. Validasi stok awal harus bilangan bulat >= 0.
+     * 4. INSERT INTO SPAREPART dan kembalikan ID baru.
      *
-     * @param array<string, mixed> $data Data suku cadang dari formulir.
-     * @return int ID suku cadang yang baru dibuat.
-     * @throws InvalidArgumentException bila data tidak sesuai skema.
+     * KETERGANTUNGAN:
+     * - Dipanggil oleh: AdminKatalogController::storeSparepart() (lihat di file controllers/AdminKatalogController.php line 276).
+     *
+     * @param array<string, mixed> $data Input dari bacaInputSparepart(true).
+     * @return int id_sparepart baru.
      */
     public function createSparepart(array $data): int
     {
+        // Validasi nama sparepart (mendukung key lama 'nama_sparepart').
         $nama = $this->requiredText($data, 'nama', 150, 'nama_sparepart');
+        // Validasi harga jual satuan (mendukung key lama 'harga_satuan').
         $harga = $this->moneyValue($data['harga'] ?? $data['harga_satuan'] ?? null, 'Harga');
+        // Ambil stok awal, default 0 jika tidak dikirim.
         $stok = $data['stok'] ?? 0;
 
+        // Pastikan stok berupa angka bulat murni (bukan desimal/teks) dan bernilai >= 0.
         if (!is_numeric($stok) || (string) (int) $stok !== (string) $stok || (int) $stok < 0) {
             throw new InvalidArgumentException('Stok awal harus bilangan bulat 0 atau lebih.');
         }
 
+        // Sisipkan data sparepart baru ke tabel SPAREPART.
         $this->execute(
             'INSERT INTO SPAREPART (nama, stok, harga) VALUES (?, ?, ?)',
             [$nama, (int) $stok, $harga]
         );
 
+        // Kembalikan ID sparepart baru.
         return $this->lastInsertId();
     }
 
     /**
-     * Perbarui nama dan harga tanpa mengubah jumlah stok.
+     * updateSparepart()
+     * Memperbarui nama dan harga suku cadang tanpa menyentuh jumlah stok fisik.
+     * (Penambahan stok dipisahkan ke restockSparepart() agar aman dari race condition).
      *
-     * @param array<string, mixed> $data Data suku cadang dari formulir.
-     * @return bool false jika ID tidak ditemukan.
-     * @throws InvalidArgumentException bila data tidak sesuai skema.
+     * KETERGANTUNGAN:
+     * - Dipanggil oleh: AdminKatalogController::updateSparepart() (lihat di file controllers/AdminKatalogController.php line 305).
+     *
+     * @param int                  $idSparepart ID sparepart yang diubah.
+     * @param array<string, mixed> $data        Input nama dan harga baru.
+     * @return bool False jika id_sparepart tidak ditemukan.
      */
     public function updateSparepart(int $idSparepart, array $data): bool
     {
+        // Validasi nama dan harga baru.
         $nama = $this->requiredText($data, 'nama', 150, 'nama_sparepart');
         $harga = $this->moneyValue($data['harga'] ?? $data['harga_satuan'] ?? null, 'Harga');
 
+        // Jalankan UPDATE tanpa mengubah kolom stok.
         return $this->execute(
             'UPDATE SPAREPART SET nama = ?, harga = ? WHERE id_sparepart = ?',
             [$nama, $harga, $idSparepart]
@@ -192,10 +308,16 @@ class KatalogModel extends BaseModel
     }
 
     /**
-     * Hapus suku cadang; constraint database melindungi riwayat transaksi.
+     * deleteSparepart()
+     * Menghapus item sparepart dari master; constraint database menolak jika sudah pernah terjual.
+     *
+     * KETERGANTUNGAN:
+     * - Dipanggil oleh: AdminKatalogController::deleteSparepart() (lihat di file controllers/AdminKatalogController.php line 331).
+     * - Terkait FK fk_ds_sparepart ON DELETE RESTRICT di file query/database/database.sql line 432.
      */
     public function deleteSparepart(int $idSparepart): bool
     {
+        // Jalankan DELETE dan kembalikan true jika ada baris yang terhapus.
         return $this->execute(
             'DELETE FROM SPAREPART WHERE id_sparepart = ?',
             [$idSparepart]
@@ -203,18 +325,31 @@ class KatalogModel extends BaseModel
     }
 
     /**
-     * Tambahkan stok secara atomik agar restock bersamaan tidak saling menimpa.
+     * restockSparepart()
+     * Menambahkan stok sparepart secara atomik langsung di MySQL (stok = stok + ?)
+     * sehingga dua proses restock atau transaksi yang bersamaan tidak saling menimpa angka stok.
      *
-     * @param int $jumlahTambah Harus lebih besar dari nol.
-     * @return bool false bila barang tidak ditemukan atau stok akan melewati INT.
-     * @throws InvalidArgumentException bila jumlah bukan bilangan positif.
+     * CARA KERJA:
+     * 1. Memastikan $jumlahTambah berada di rentang 1 s/d batas atas INT bertanda (2.147.483.647).
+     * 2. Menjalankan "SET stok = stok + ?" dengan syarat "AND stok <= 2147483647 - ?"
+     *    untuk mencegah integer overflow di MySQL.
+     *
+     * KETERGANTUNGAN:
+     * - Dipanggil oleh: AdminKatalogController::restockSparepart() (lihat di file controllers/AdminKatalogController.php line 353).
+     * - Form input berasal dari: file views/admin/kelola_sparepart.php line 60.
+     *
+     * @param int $idSparepart  ID sparepart yang ditambah stoknya.
+     * @param int $jumlahTambah Jumlah unit tambahan (wajib >= 1).
+     * @return bool False jika ID tidak ada atau penambahan akan melebihi batas maksimum INT.
      */
     public function restockSparepart(int $idSparepart, int $jumlahTambah): bool
     {
+        // Validasi rentang positif dalam batas 32-bit signed INT.
         if ($jumlahTambah < 1 || $jumlahTambah > 2147483647) {
             throw new InvalidArgumentException('Jumlah restock harus bilangan bulat positif.');
         }
 
+        // Penjumlahan atomik langsung di SQL + penjaga overflow di klausa WHERE.
         return $this->execute(
             'UPDATE SPAREPART
                 SET stok = stok + ?
@@ -223,10 +358,17 @@ class KatalogModel extends BaseModel
         )->rowCount() > 0;
     }
 
+    // =========================================================================
+    // BAGIAN 3: HELPER VALIDASI PRIVAT
+    // =========================================================================
+
     /**
-     * Ambil teks wajib, rapikan spasi, dan batasi panjang sesuai kolom database.
+     * requiredText()
+     * Mengambil string wajib dari array $data (dengan fallback $legacyKey), merapikan spasi,
+     * memvalidasi encoding UTF-8, dan mengecek batas panjang karakter sesuai kolom VARCHAR database.
      *
-     * @param array<string, mixed> $data Sumber nilai yang akan diperiksa.
+     * KETERGANTUNGAN:
+     * - Dipanggil oleh: createLayanan, updateLayanan, createSparepart, updateSparepart di file ini.
      */
     private function requiredText(
         array $data,
@@ -234,49 +376,72 @@ class KatalogModel extends BaseModel
         int $maxLength,
         ?string $legacyKey = null
     ): string {
+        // Ambil nilai utama dari $key, atau fallback ke $legacyKey jika disediakan.
         $value = $data[$key] ?? ($legacyKey !== null ? ($data[$legacyKey] ?? null) : null);
 
+        // Pastikan bertipe string dan tidak kosong setelah di-trim.
         if (!is_string($value) || trim($value) === '') {
             throw new InvalidArgumentException($key . ' wajib diisi.');
         }
 
+        // Rapikan spasi di awal dan akhir teks.
         $value = trim($value);
         $characters = [];
+        // Hitung jumlah karakter Unicode (UTF-8) menggunakan regex modifier /u agar huruf multibyte dihitung 1 karakter.
         $characterCount = preg_match_all('/./us', $value, $characters);
+        // Jika preg_match_all mengembalikan false, string mengandung byte UTF-8 rusak.
         if ($characterCount === false) {
             throw new InvalidArgumentException($key . ' harus menggunakan teks UTF-8 yang valid.');
         }
+        // Pastikan panjang karakter tidak melebihi batas VARCHAR kolom di MySQL.
         if ($characterCount > $maxLength) {
             throw new InvalidArgumentException($key . ' melebihi batas ' . $maxLength . ' karakter.');
         }
 
+        // Kembalikan teks bersih siap simpan.
         return $value;
     }
 
     /**
-     * Validasi nilai uang sebagai angka nonnegatif dalam presisi DECIMAL(12,2).
+     * moneyValue()
+     * Memvalidasi nilai nominal uang nonnegatif agar sesuai tipe DECIMAL(12,2) pada MySQL
+     * (maksimal 10 digit sebelum koma dan 2 digit setelah koma).
+     *
+     * KETERGANTUNGAN:
+     * - Dipanggil oleh: createLayanan, updateLayanan, createSparepart, updateSparepart di file ini.
+     *
+     * @return string Angka terformat pasti 2 angka di belakang titik (contoh: '75000.00').
      */
     private function moneyValue($value, string $fieldName): string
     {
+        // Nilai harus skalar (string/int/float), bukan array/object/null.
         if (!is_scalar($value)) {
             throw new InvalidArgumentException($fieldName . ' harus angka nonnegatif dengan maksimal 2 desimal.');
         }
 
+        // Konversi ke string lalu cocokkan dengan pola maksimal 10 digit bulat dan opsional .1 atau .2 desimal.
         $value = (string) $value;
         if (!preg_match('/^(\d{1,10})(?:\.(\d{1,2}))?$/', $value, $matches)) {
             throw new InvalidArgumentException($fieldName . ' harus angka nonnegatif dengan maksimal 2 desimal.');
         }
 
+        // Hilangkan nol berlebih di depan angka bulat (kecuali jika nilainya memang '0').
         $whole = ltrim($matches[1], '0');
         $whole = $whole === '' ? '0' : $whole;
+        // Lengkapi bagian desimal dengan trailing zero hingga tepat 2 digit (misal '5' -> '50', '' -> '00').
         $fraction = str_pad($matches[2] ?? '', 2, '0');
 
+        // Gabungkan menjadi string DECIMAL(12,2) yang siap dikirim ke MySQL.
         return $whole . '.' . $fraction;
     }
 
-    /** Pastikan kategori layanan adalah salah satu nilai ENUM database. */
+    /**
+     * assertKategori()
+     * Memastikan string kategori layanan cocok secara ketat dengan konstanta KATEGORI_LAYANAN (line 38).
+     */
     private function assertKategori(string $kategori): void
     {
+        // Tolak nilai di luar daftar ENUM database.
         if (!in_array($kategori, self::KATEGORI_LAYANAN, true)) {
             throw new InvalidArgumentException('Kategori layanan tidak valid.');
         }

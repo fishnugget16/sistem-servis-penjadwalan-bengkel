@@ -1,0 +1,1049 @@
+/**
+ * ============================================================================
+ * FILE: public/assets/css/app.css
+ * DESKRIPSI: Stylesheet Sistem Desain Servisku (Mengacu pada views/Styles/css/DESIGN.md).
+ * ============================================================================
+ * PEDOMAN DESAIN (dari views/Styles/css/DESIGN.md):
+ * - Canvas bersih (#ffffff) & Surface Soft (#f7f7f7) dengan hairline (#dddddd / #ebebeb).
+ * - Warna Ink utama (#222222) dan Body (#3f3f3f) untuk keterbacaan hangat tanpa hitam pekat.
+ * - Satu aksen utama Rausch (#ff385c / aktif #e00b41) untuk CTA primer, brand, & indikator aktif.
+ * - Tipografi Inter (substitusi open-source terdekat Airbnb Cereal VF sesuai DESIGN.md).
+ * - Sudut lembut di setiap elemen: 8px tombol/input, 14px kartu/tabel, 20px panel auth, 9999px pill.
+ * - Fokus input memakai border 2px #222222 tanpa glow biru standar browser/Bootstrap.
+ * - Satu tingkat elevasi shadow (--shadow-float) untuk kartu hover float, reservation card, & auth card.
+ * ============================================================================
+ */
+
+:root {
+    /* Warna Brand & Aksen */
+    --color-primary: #ff385c;
+    --color-primary-active: #e00b41;
+    --color-primary-disabled: #ffd1da;
+    --color-primary-soft: #fff0f3;
+    --color-error: #c13515;
+    --color-error-hover: #b32505;
+    --color-success: #146c38;
+    --color-success-soft: #e8f7ee;
+    --color-warning: #9a5400;
+    --color-warning-soft: #fff4e5;
+    --color-info: #1d5bbf;
+    --color-info-soft: #eaf2ff;
+
+    /* Warna Teks */
+    --color-ink: #222222;
+    --color-body: #3f3f3f;
+    --color-muted: #6a6a6a;
+    --color-muted-soft: #929292;
+    --color-on-primary: #ffffff;
+
+    /* Warna Garis & Permukaan */
+    --color-hairline: #dddddd;
+    --color-hairline-soft: #ebebeb;
+    --color-border-strong: #c1c1c1;
+    --color-canvas: #ffffff;
+    --color-surface-soft: #f7f7f7;
+    --color-surface-strong: #f2f2f2;
+
+    /* Radius */
+    --radius-xs: 4px;
+    --radius-sm: 8px;
+    --radius-md: 14px;
+    --radius-lg: 20px;
+    --radius-xl: 32px;
+    --radius-full: 9999px;
+
+    /* Elevasi (Single Shadow Tier dari DESIGN.md) */
+    --shadow-float: rgba(0, 0, 0, 0.02) 0 0 0 1px,
+                    rgba(0, 0, 0, 0.04) 0 2px 6px 0,
+                    rgba(0, 0, 0, 0.1) 0 4px 8px 0;
+
+    /* Override Bootstrap CSS Variables agar komponen Bootstrap selaras dengan DESIGN.md */
+    --bs-font-sans-serif: 'Inter', -apple-system, BlinkMacSystemFont, system-ui, Roboto, 'Helvetica Neue', sans-serif;
+    --bs-body-font-family: var(--bs-font-sans-serif);
+    --bs-body-color: var(--color-body);
+    --bs-body-bg: var(--color-canvas);
+    --bs-primary: var(--color-primary);
+    --bs-primary-rgb: 255, 56, 92;
+    --bs-border-color: var(--color-hairline);
+}
+
+/* ============================================================================
+ * BASE & TIPOGRAFI (Skala Modest & Hangat sesuai DESIGN.md)
+ * ============================================================================ */
+
+body.app-body {
+    font-family: var(--bs-font-sans-serif);
+    color: var(--color-body);
+    background-color: var(--color-canvas);
+    font-size: 15px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+}
+
+h1, h2, h3, h4, .h1, .h2, .h3, .h4, .h5 {
+    color: var(--color-ink);
+    letter-spacing: -0.015em;
+}
+
+.app-num {
+    font-variant-numeric: tabular-nums;
+}
+
+.app-page-header {
+    margin-bottom: 24px;
+}
+
+.app-page-title {
+    font-size: 26px;
+    font-weight: 700;
+    color: var(--color-ink);
+    line-height: 1.3;
+    letter-spacing: -0.02em;
+    margin-bottom: 4px;
+}
+
+.app-page-subtitle {
+    font-size: 14px;
+    color: var(--color-muted);
+    line-height: 1.45;
+    margin-bottom: 0;
+}
+
+.app-section-title {
+    font-size: 18px;
+    font-weight: 600;
+    color: var(--color-ink);
+    letter-spacing: -0.01em;
+    margin-bottom: 14px;
+}
+
+a {
+    color: var(--color-ink);
+    text-underline-offset: 3px;
+}
+
+a.app-link-brand {
+    color: var(--color-primary);
+    font-weight: 600;
+    text-decoration: none;
+}
+
+a.app-link-brand:hover {
+    color: var(--color-primary-active);
+    text-decoration: underline;
+}
+
+/* ============================================================================
+ * TOP NAVIGATION (top-nav DESIGN.md: putih, 80px, 1px bottom hairline)
+ * ============================================================================ */
+
+.app-topnav {
+    background-color: var(--color-canvas);
+    border-bottom: 1px solid var(--color-hairline-soft);
+    min-height: 76px;
+    padding: 12px 24px;
+    position: sticky;
+    top: 0;
+    z-index: 1030;
+}
+
+.app-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    text-decoration: none;
+    color: var(--color-primary) !important;
+    font-weight: 700;
+    font-size: 20px;
+    letter-spacing: -0.025em;
+}
+
+.app-brand-icon {
+    width: 36px;
+    height: 36px;
+    border-radius: var(--radius-sm);
+    background-color: var(--color-primary);
+    color: var(--color-on-primary);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.app-user-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    background-color: var(--color-canvas);
+    border: 1px solid var(--color-hairline);
+    border-radius: var(--radius-full);
+    padding: 5px 12px 5px 6px;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--color-ink);
+    transition: box-shadow 0.18s ease, border-color 0.18s ease;
+}
+
+.app-user-chip:hover {
+    box-shadow: var(--shadow-float);
+    border-color: var(--color-border-strong);
+}
+
+.app-user-avatar {
+    width: 28px;
+    height: 28px;
+    border-radius: var(--radius-full);
+    background-color: var(--color-ink);
+    color: var(--color-on-primary);
+    font-size: 12px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    text-transform: uppercase;
+}
+
+.app-role-tag {
+    background-color: var(--color-surface-soft);
+    border: 1px solid var(--color-hairline-soft);
+    color: var(--color-muted);
+    border-radius: var(--radius-full);
+    padding: 2px 8px;
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+}
+
+/* ============================================================================
+ * SHELL & SIDEBAR NAVIGASI
+ * ============================================================================ */
+
+.app-shell {
+    flex: 1 0 auto;
+    display: flex;
+    flex-direction: column;
+    background-color: var(--color-surface-soft);
+}
+
+.app-shell > .row {
+    flex: 1 0 auto;
+}
+
+.app-sidebar {
+    background-color: var(--color-canvas);
+    border-right: 1px solid var(--color-hairline-soft);
+    padding: 24px 16px;
+}
+
+.app-sidebar-label {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--color-muted);
+    padding: 0 14px 10px;
+}
+
+.app-nav-link {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    color: var(--color-body);
+    font-size: 14px;
+    font-weight: 500;
+    padding: 10px 14px;
+    border-radius: var(--radius-full);
+    text-decoration: none;
+    white-space: nowrap;
+    transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.app-nav-link:hover {
+    background-color: var(--color-surface-soft);
+    color: var(--color-ink);
+}
+
+.app-nav-link.active {
+    background-color: var(--color-primary-soft);
+    color: var(--color-primary-active);
+    font-weight: 600;
+}
+
+.app-nav-icon {
+    width: 18px;
+    height: 18px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    opacity: 0.72;
+}
+
+.app-nav-link:hover .app-nav-icon,
+.app-nav-link.active .app-nav-icon {
+    opacity: 1;
+}
+
+@media (max-width: 767.98px) {
+    .app-topnav {
+        padding: 10px 16px;
+        min-height: 64px;
+    }
+    .app-sidebar {
+        border-right: 0;
+        border-bottom: 1px solid var(--color-hairline-soft);
+        padding: 10px 16px;
+    }
+    .app-sidebar .nav {
+        flex-direction: row !important;
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        gap: 6px;
+        scrollbar-width: none;
+        -ms-overflow-style: none;
+        padding-bottom: 2px;
+    }
+    .app-sidebar .nav::-webkit-scrollbar {
+        display: none;
+    }
+    .app-nav-link {
+        padding: 8px 14px;
+        font-size: 13px;
+        border: 1px solid var(--color-hairline-soft);
+    }
+    .app-nav-link.active {
+        border-color: var(--color-primary-disabled);
+    }
+}
+
+.app-main {
+    padding: 28px 32px;
+    max-width: 1280px;
+}
+
+@media (max-width: 767.98px) {
+    .app-main {
+        padding: 20px 16px;
+    }
+}
+
+/* ============================================================================
+ * KARTU, IKON LINGKARAN, RESERVATION CARD, & METRIK STATISTIK
+ * ============================================================================ */
+
+.card,
+.app-card {
+    background-color: var(--color-canvas);
+    border: 1px solid var(--color-hairline);
+    border-radius: var(--radius-md);
+    box-shadow: none;
+}
+
+.app-card-body {
+    padding: 24px;
+}
+
+.app-reservation-card {
+    background-color: var(--color-canvas);
+    border: 1px solid var(--color-hairline);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-float);
+    padding: 24px;
+}
+
+@media (min-width: 992px) {
+    .app-sticky-rail {
+        position: sticky;
+        top: 96px;
+    }
+}
+
+.app-icon-circle {
+    width: 40px;
+    height: 40px;
+    border-radius: var(--radius-full);
+    background-color: var(--color-surface-strong);
+    color: var(--color-ink);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.app-icon-circle-lg {
+    width: 48px;
+    height: 48px;
+}
+
+.app-icon-circle-brand {
+    background-color: var(--color-primary-soft);
+    color: var(--color-primary);
+}
+
+.app-stat-card {
+    background-color: var(--color-canvas);
+    border: 1px solid var(--color-hairline);
+    border-radius: var(--radius-md);
+    padding: 20px 22px;
+    height: 100%;
+    transition: box-shadow 0.18s ease, border-color 0.18s ease;
+}
+
+.app-stat-card:hover {
+    box-shadow: var(--shadow-float);
+    border-color: var(--color-border-strong);
+}
+
+.app-stat-label {
+    display: block;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--color-muted);
+    margin-bottom: 6px;
+}
+
+.app-stat-value {
+    display: block;
+    font-size: 28px;
+    font-weight: 700;
+    color: var(--color-ink);
+    line-height: 1.2;
+    letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
+}
+
+.app-action-card {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 12px;
+    height: 100%;
+    background-color: var(--color-canvas);
+    border: 1px solid var(--color-hairline);
+    border-radius: var(--radius-md);
+    padding: 20px;
+    text-decoration: none;
+    color: var(--color-ink);
+    transition: box-shadow 0.18s ease, border-color 0.18s ease, transform 0.18s ease;
+}
+
+.app-action-card:hover {
+    box-shadow: var(--shadow-float);
+    border-color: var(--color-ink);
+    color: var(--color-ink);
+    transform: translateY(-1px);
+}
+
+/* ============================================================================
+ * CHOICE CARDS (Skenario Order, Pilihan Layanan, Role, Metode Pembayaran)
+ * ============================================================================ */
+
+.app-choice-card {
+    position: relative;
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 16px;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--color-hairline);
+    background-color: var(--color-canvas);
+    cursor: pointer;
+    height: 100%;
+    transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.app-choice-card:hover {
+    border-color: var(--color-ink);
+    box-shadow: var(--shadow-float);
+}
+
+.app-choice-card.is-selected,
+.app-choice-card:has(input:checked) {
+    border-color: var(--color-ink);
+    box-shadow: 0 0 0 1px var(--color-ink);
+    background-color: var(--color-surface-soft);
+}
+
+/* ============================================================================
+ * STEPPER PROGRES PESANAN
+ * ============================================================================ */
+
+.app-stepper {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+    overflow-x: auto;
+    padding-bottom: 4px;
+}
+
+.app-step {
+    flex: 1 1 0;
+    min-width: 110px;
+    position: relative;
+    text-align: center;
+}
+
+.app-step:not(:last-child)::after {
+    content: "";
+    position: absolute;
+    top: 15px;
+    left: calc(50% + 18px);
+    width: calc(100% - 36px);
+    height: 2px;
+    background-color: var(--color-hairline);
+    z-index: 0;
+}
+
+.app-step.is-done:not(:last-child)::after {
+    background-color: var(--color-ink);
+}
+
+.app-step-dot {
+    position: relative;
+    z-index: 1;
+    width: 30px;
+    height: 30px;
+    margin: 0 auto 8px;
+    border-radius: var(--radius-full);
+    background-color: var(--color-canvas);
+    border: 2px solid var(--color-hairline);
+    color: var(--color-muted);
+    font-size: 12px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.app-step.is-done .app-step-dot {
+    background-color: var(--color-ink);
+    border-color: var(--color-ink);
+    color: var(--color-on-primary);
+}
+
+.app-step.is-current .app-step-dot {
+    background-color: var(--color-primary);
+    border-color: var(--color-primary);
+    color: var(--color-on-primary);
+}
+
+.app-step-label {
+    display: block;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--color-muted);
+    line-height: 1.3;
+}
+
+.app-step.is-done .app-step-label,
+.app-step.is-current .app-step-label {
+    color: var(--color-ink);
+    font-weight: 600;
+}
+
+/* ============================================================================
+ * TOMBOL (Rausch Primary, Ink Secondary, Pill Variants sesuai DESIGN.md)
+ * ============================================================================ */
+
+.btn {
+    border-radius: var(--radius-sm);
+    font-weight: 500;
+    font-size: 14px;
+    padding: 10px 18px;
+    line-height: 1.3;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.btn-sm {
+    padding: 6px 12px;
+    font-size: 13px;
+    border-radius: var(--radius-sm);
+}
+
+.btn-pill {
+    border-radius: var(--radius-full) !important;
+    padding: 10px 20px;
+}
+
+.btn-sm.btn-pill {
+    padding: 6px 14px;
+}
+
+.btn-primary {
+    background-color: var(--color-primary);
+    border-color: var(--color-primary);
+    color: var(--color-on-primary);
+}
+
+.btn-primary:hover,
+.btn-primary:focus-visible {
+    background-color: var(--color-primary-active);
+    border-color: var(--color-primary-active);
+    color: var(--color-on-primary);
+    box-shadow: none;
+}
+
+.btn-primary:active {
+    background-color: var(--color-primary-active) !important;
+    border-color: var(--color-primary-active) !important;
+}
+
+.btn-primary:disabled {
+    background-color: var(--color-primary-disabled);
+    border-color: var(--color-primary-disabled);
+    color: var(--color-on-primary);
+    cursor: not-allowed;
+    opacity: 1;
+}
+
+.btn-lg-cta {
+    min-height: 48px;
+    font-size: 16px;
+    font-weight: 500;
+    padding: 12px 24px;
+}
+
+.btn-outline-secondary {
+    background-color: var(--color-canvas);
+    border-color: var(--color-border-strong);
+    color: var(--color-ink);
+}
+
+.btn-outline-secondary:hover,
+.btn-outline-secondary:focus-visible {
+    background-color: var(--color-surface-soft);
+    border-color: var(--color-ink);
+    color: var(--color-ink);
+    box-shadow: none;
+}
+
+.btn-outline-primary {
+    border-color: var(--color-primary);
+    color: var(--color-primary);
+    background-color: var(--color-canvas);
+}
+
+.btn-outline-primary:hover {
+    background-color: var(--color-primary);
+    border-color: var(--color-primary);
+    color: var(--color-on-primary);
+}
+
+.btn-success {
+    background-color: var(--color-success);
+    border-color: var(--color-success);
+    color: var(--color-on-primary);
+}
+
+.btn-success:hover {
+    background-color: #0f562c;
+    border-color: #0f562c;
+    color: var(--color-on-primary);
+}
+
+.btn-outline-success {
+    background-color: var(--color-canvas);
+    border-color: #93cfa8;
+    color: var(--color-success);
+}
+
+.btn-outline-success:hover {
+    background-color: var(--color-success-soft);
+    border-color: var(--color-success);
+    color: var(--color-success);
+}
+
+.btn-outline-danger {
+    background-color: var(--color-canvas);
+    border-color: #eab3a8;
+    color: var(--color-error);
+}
+
+.btn-outline-danger:hover {
+    background-color: #fdecea;
+    border-color: var(--color-error);
+    color: var(--color-error);
+}
+
+.btn-warning {
+    background-color: var(--color-warning);
+    border-color: var(--color-warning);
+    color: var(--color-on-primary);
+}
+
+.btn-outline-warning {
+    background-color: var(--color-canvas);
+    border-color: #ebc287;
+    color: var(--color-warning);
+}
+
+.btn-outline-warning:hover {
+    background-color: var(--color-warning-soft);
+    border-color: var(--color-warning);
+    color: var(--color-warning);
+}
+
+/* ============================================================================
+ * FORMULIR & TEXT INPUT (DESIGN.md: 8px radius, focus 2px #222222 tanpa glow)
+ * ============================================================================ */
+
+.form-label {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--color-ink);
+    margin-bottom: 6px;
+}
+
+.form-control,
+.form-select {
+    background-color: var(--color-canvas);
+    border: 1px solid var(--color-border-strong);
+    border-radius: var(--radius-sm);
+    color: var(--color-ink);
+    font-size: 14px;
+    padding: 11px 14px;
+    min-height: 46px;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+textarea.form-control {
+    min-height: 88px;
+}
+
+.form-control-sm,
+.form-select-sm {
+    min-height: 36px;
+    padding: 6px 10px;
+    font-size: 13px;
+}
+
+.form-control:focus,
+.form-select:focus {
+    background-color: var(--color-canvas);
+    border-color: var(--color-ink);
+    box-shadow: 0 0 0 1px var(--color-ink);
+    color: var(--color-ink);
+}
+
+.form-check-input:checked {
+    background-color: var(--color-primary);
+    border-color: var(--color-primary);
+}
+
+.form-check-input:focus {
+    border-color: var(--color-ink);
+    box-shadow: 0 0 0 2px rgba(34, 34, 34, 0.14);
+}
+
+.app-password-wrap {
+    position: relative;
+}
+
+.app-password-wrap .form-control {
+    padding-right: 46px;
+}
+
+.app-password-toggle {
+    position: absolute;
+    top: 50%;
+    right: 8px;
+    transform: translateY(-50%);
+    border: 0;
+    background: transparent;
+    color: var(--color-muted);
+    width: 34px;
+    height: 34px;
+    border-radius: var(--radius-full);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+}
+
+.app-password-toggle:hover {
+    background-color: var(--color-surface-soft);
+    color: var(--color-ink);
+}
+
+.app-fieldset {
+    background-color: var(--color-surface-soft);
+    border: 1px solid var(--color-hairline) !important;
+    border-radius: var(--radius-md) !important;
+    padding: 20px !important;
+}
+
+.app-fieldset legend {
+    background-color: var(--color-canvas);
+    border: 1px solid var(--color-hairline);
+    border-radius: var(--radius-full);
+    padding: 4px 14px !important;
+    font-size: 12px !important;
+    font-weight: 600;
+    color: var(--color-ink);
+}
+
+.app-estimate-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 18px 22px;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--color-hairline);
+    background-color: var(--color-surface-soft);
+}
+
+/* ============================================================================
+ * TABEL BERSIH DI DALAM KARTU & EMPTY STATE
+ * ============================================================================ */
+
+.app-table-card {
+    background-color: var(--color-canvas);
+    border: 1px solid var(--color-hairline);
+    border-radius: var(--radius-md);
+    overflow: hidden;
+}
+
+.app-table-card .table {
+    margin-bottom: 0;
+    font-size: 14px;
+    color: var(--color-body);
+}
+
+.app-table-card .table thead th {
+    background-color: var(--color-surface-soft);
+    color: var(--color-muted);
+    font-size: 12px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    padding: 13px 16px;
+    border-bottom: 1px solid var(--color-hairline);
+    white-space: nowrap;
+}
+
+.app-table-card .table tbody td {
+    padding: 14px 16px;
+    border-bottom: 1px solid var(--color-hairline-soft);
+    vertical-align: middle;
+}
+
+.app-table-card .table tbody tr:last-child td {
+    border-bottom: 0;
+}
+
+.app-table-card .table tbody tr:hover td {
+    background-color: #fafafa;
+}
+
+.app-empty-state {
+    text-align: center;
+    padding: 40px 20px;
+}
+
+.app-empty-title {
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--color-ink);
+    margin-bottom: 4px;
+}
+
+.app-empty-desc {
+    font-size: 13px;
+    color: var(--color-muted);
+    margin-bottom: 0;
+}
+
+/* ============================================================================
+ * BADGE & PILL STATUS
+ * ============================================================================ */
+
+.app-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 10px;
+    border-radius: var(--radius-full);
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.2;
+    background-color: var(--color-surface-strong);
+    color: var(--color-ink);
+    white-space: nowrap;
+}
+
+.app-pill-primary {
+    background-color: var(--color-primary-soft);
+    color: var(--color-primary-active);
+}
+
+.app-pill-success {
+    background-color: var(--color-success-soft);
+    color: var(--color-success);
+}
+
+.app-pill-warning {
+    background-color: var(--color-warning-soft);
+    color: var(--color-warning);
+}
+
+.app-pill-danger {
+    background-color: #fdecea;
+    color: var(--color-error);
+}
+
+.app-pill-info {
+    background-color: var(--color-info-soft);
+    color: var(--color-info);
+}
+
+.app-plate-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 4px 10px;
+    border-radius: var(--radius-sm);
+    background-color: var(--color-surface-soft);
+    border: 1px solid var(--color-hairline);
+    color: var(--color-ink);
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+
+/* ============================================================================
+ * ALERT NOTIFIKASI
+ * ============================================================================ */
+
+.alert {
+    border-radius: var(--radius-md);
+    padding: 14px 18px;
+    font-size: 14px;
+    font-weight: 500;
+    border: 1px solid transparent;
+    margin-bottom: 20px;
+}
+
+.alert-success {
+    background-color: #edf9f1;
+    border-color: #bfe7cd;
+    color: var(--color-success);
+}
+
+.alert-danger {
+    background-color: #fdf2f0;
+    border-color: #f3c4bc;
+    color: var(--color-error);
+}
+
+.alert-warning {
+    background-color: #fff8eb;
+    border-color: #f4d8a8;
+    color: #8a4b00;
+}
+
+/* ============================================================================
+ * HALAMAN AUTENTIKASI (LOGIN & REGISTER)
+ * ============================================================================ */
+
+.app-auth-wrapper {
+    flex: 1 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 40px 16px;
+    background-color: var(--color-surface-soft);
+}
+
+.app-auth-card {
+    width: 100%;
+    background-color: var(--color-canvas);
+    border: 1px solid var(--color-hairline);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-float);
+    padding: 36px 32px;
+}
+
+@media (max-width: 575.98px) {
+    .app-auth-card {
+        padding: 28px 20px;
+    }
+}
+
+/* ============================================================================
+ * DETAIL DEFINISI LIST & INVOICE
+ * ============================================================================ */
+
+.app-dl-grid {
+    margin-bottom: 0;
+}
+
+.app-dl-grid dt {
+    color: var(--color-muted);
+    font-size: 13px;
+    font-weight: 500;
+    padding-top: 10px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--color-hairline-soft);
+}
+
+.app-dl-grid dd {
+    color: var(--color-ink);
+    font-size: 14px;
+    font-weight: 500;
+    padding-top: 10px;
+    padding-bottom: 10px;
+    margin-bottom: 0;
+    border-bottom: 1px solid var(--color-hairline-soft);
+}
+
+.app-dl-grid dt:last-of-type,
+.app-dl-grid dd:last-of-type {
+    border-bottom: 0;
+}
+
+/* ============================================================================
+ * FOOTER RINGAN (footer-light / legal-band dari DESIGN.md)
+ * ============================================================================ */
+
+.app-footer {
+    background-color: var(--color-canvas);
+    border-top: 1px solid var(--color-hairline-soft);
+    padding: 18px 24px;
+    font-size: 13px;
+    color: var(--color-muted);
+}
+
+/* ============================================================================
+ * MODE CETAK (INVOICE)
+ * ============================================================================ */
+
+@media print {
+    .app-topnav,
+    .app-sidebar,
+    .app-footer,
+    .no-print {
+        display: none !important;
+    }
+    .app-shell,
+    .app-main {
+        background-color: #ffffff !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        max-width: 100% !important;
+    }
+    .card,
+    .app-card,
+    .app-reservation-card {
+        border: 1px solid #dddddd !important;
+        box-shadow: none !important;
+    }
+}

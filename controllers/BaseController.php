@@ -1,205 +1,220 @@
 <?php
 /**
- * ====================================================================
- *  BaseController.php  —  KELAS INDUK SEMUA CONTROLLER
- * ====================================================================
- *  Fungsi file ini:
- *   - Menyimpan helper umum yang dipakai 7 controller lain
- *     (renderView, redirect, jsonResponse, dll).
- *   - Menyimpan pengecekan session login & role
- *     (pelanggan, admin, mekanik, mitra).
- *   - Menyimpan konstanta status supaya tidak ada typo string
- *     (contoh: 'diterima_mitra' tidak perlu diketik ulang di mana-mana).
+ * ============================================================================
+ * FILE: controllers/BaseController.php
+ * DESKRIPSI: Kelas Induk Abstrak (Abstract Parent Class) untuk Seluruh Controller.
+ * ============================================================================
+ * CARA KERJA:
+ * 1. Menyimpan koneksi $db (PDO) yang disuntikkan oleh Front Controller (file public/index.php line 125).
+ * 2. Menyimpan konstanta role & status agar tidak terjadi typo string di controller anak.
+ * 3. Menyediakan helper rendering view (renderView), navigasi (url, redirect, jsonResponse),
+ *    pembacaan input aman (isPost, requirePost, input, queryInt), otorisasi session
+ *    (isLoggedIn, currentUserId, currentRole, currentProfilId, requireLogin, requireRole, homePathForRole),
+ *    flash message (setFlash, pullFlash), serta penerjemah PDOException (dbErrorMessage).
  *
- *  Cara pakai di controller lain:
- *      require_once __DIR__ . '/BaseController.php';
- *      class NamaController extends BaseController { ... }
+ * KETERGANTUNGAN:
+ * - Dimuat oleh: file public/index.php line 125 dan seluruh 7 controller anak:
+ *   - file controllers/AuthController.php line 38
+ *   - file controllers/AdminKatalogController.php line 42
+ *   - file controllers/PelangganController.php line 36
+ *   - file controllers/PesananController.php line 41
+ *   - file controllers/MitraController.php line 39
+ *   - file controllers/MekanikController.php line 35
+ *   - file controllers/PembayaranController.php line 38
+ * - Menggunakan BASE_URL dari file config/app.php line 49
+ * - Session key ('user_id', 'role', 'profil_id', '_flash') diisi oleh file controllers/AuthController.php line 79
+ *   dan juga selaras dengan file helpers/auth_helper.php line 37.
  *
- *  Contoh pemakaian nyata:
- *   - AuthController.php   line 70  (method login)
- *   - PesananController.php line 88 (method store)
- *
- *  Variabel yang SELALU dikirim ke semua View (lewat renderView):
- *   - $success : string|null  -> pesan sukses (dari flash message)
- *   - $error   : string|null  -> pesan error  (dari flash message)
- *
- *  Asumsi yang perlu dikonfirmasi tim:
- *   - Ada konstanta BASE_URL (opsional) di config. Kalau tidak ada,
- *     dianggap kosong (URL relatif dari root domain).
- *   - Tim Model mengatur PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION
- *     supaya error database (termasuk error trigger) bisa ditangkap
- *     dengan try/catch di controller.
- * ====================================================================
+ * DAMPAK BILA DIEDIT:
+ * - Bila signature atau nama helper (renderView, redirect, requireRole, input, queryInt,
+ *   setFlash, dbErrorMessage) diubah, seluruh 7 controller anak di atas wajib ikut diubah!
+ * - Bila konstanta ROLE_* atau STATUS_* diubah, wajib sinkronkan dengan ENUM di
+ *   file query/database/database.sql line 81 & file query/database/database.sql line 338
+ *   serta file models/PesananModel.php line 52.
+ * ============================================================================
  */
 
-// Atur zona waktu ke WIB supaya date() dan DateTime di semua controller konsisten.
+// Menjaga konsistensi zona waktu WIB apabila BaseController dimuat secara terpisah (selaras dengan file config/app.php line 43).
 date_default_timezone_set('Asia/Jakarta');
 
-// Cek apakah session belum aktif; kalau belum, nyalakan.
-// session_start() harus dipanggil SEBELUM ada output apa pun ke browser.
+// Memastikan session PHP aktif sebelum controller mengakses $_SESSION (selaras dengan file config/app.php line 34).
 if (session_status() === PHP_SESSION_NONE) {
-    // Mulai session supaya $_SESSION bisa dipakai untuk menyimpan data login.
     session_start();
 }
 
-// 'abstract' artinya kelas ini tidak boleh di-new langsung, hanya boleh diwarisi.
+// Kata kunci 'abstract' artinya BaseController hanya untuk diwarisi oleh controller anak, tidak di-new langsung.
 abstract class BaseController
 {
-    // ================================================================
-    //  BAGIAN 1 — KONSTANTA (nama role & status, biar anti-typo)
-    // ================================================================
+    // =========================================================================
+    // BAGIAN 1: KONSTANTA ROLE & STATUS (SINKRON DENGAN ENUM DATABASE)
+    // =========================================================================
 
-    // Nama role sesuai kolom USERS.role di database.
+    /** Konstanta role sesuai ENUM USERS.role di file query/database/database.sql line 81. */
     const ROLE_PELANGGAN = 'pelanggan';
     const ROLE_ADMIN     = 'admin';
     const ROLE_MEKANIK   = 'mekanik';
-    // Role mitra bengkel (ASUMSI: akun mitra login dengan role 'mitra' — konfirmasi ke tim DB).
     const ROLE_MITRA     = 'mitra';
 
-    // Status alur PESANAN.status (urutan: menunggu -> diterima_mitra -> mekanik_menuju -> dikerjakan -> selesai).
+    /** Konstanta alur PESANAN.status di file query/database/database.sql line 338. */
     const STATUS_MENUNGGU   = 'menunggu';
     const STATUS_DITERIMA   = 'diterima_mitra';
     const STATUS_MENUJU     = 'mekanik_menuju';
     const STATUS_DIKERJAKAN = 'dikerjakan';
     const STATUS_SELESAI    = 'selesai';
 
-    // Status ketersediaan MEKANIK.
+    /** Konstanta status MEKANIK.status_ketersediaan di file query/database/database.sql line 219. */
     const MEKANIK_TERSEDIA = 'tersedia';
     const MEKANIK_BERTUGAS = 'bertugas';
 
-    // Status aktif MITRA_BENGKEL sesuai ENUM database ('aktif', 'nonaktif', 'suspended').
+    /** Konstanta status MITRA_BENGKEL.status_aktif di file query/database/database.sql line 176. */
     const MITRA_AKTIF         = 'aktif';
     const MITRA_NONAKTIF      = 'nonaktif';
     const MITRA_SUSPEND       = 'suspended';
     const MITRA_TERVERIFIKASI = 'aktif';
 
-    // Status pembayaran saat sudah dibayar.
+    /** Konstanta status lunas pada PEMBAYARAN.status di file query/database/database.sql line 465. */
     const BAYAR_LUNAS = 'lunas';
 
-    /** @var PDO|null Koneksi database opsional yang disuntikkan oleh Front Controller. */
+    /** Koneksi PDO opsional yang disuntikkan oleh Router (file public/index.php line 125) ke semua model. */
     protected ?PDO $db = null;
 
+    /**
+     * __construct()
+     * Menyimpan objek PDO dari Front Controller agar diteruskan ke Model saat konstruktor anak berjalan.
+     */
     public function __construct(?PDO $pdo = null)
     {
         $this->db = $pdo;
     }
 
-    // ================================================================
-    //  BAGIAN 2 — HELPER TAMPILAN & NAVIGASI
-    // ================================================================
+    // =========================================================================
+    // BAGIAN 2: HELPER TAMPILAN & NAVIGASI
+    // =========================================================================
 
     /**
-     * url(): membuat URL lengkap dari path, contoh url('/login') -> '/login' atau 'http://.../login'.
+     * url()
+     * Menggabungkan BASE_URL (file config/app.php line 49) dengan path rute menjadi URL lengkap.
+     * Dipanggil oleh: redirect() (lihat di line 144).
      */
     protected function url(string $path): string
     {
-        // Ambil BASE_URL dari config kalau ada, kalau tidak pakai string kosong.
+        // Gunakan BASE_URL jika sudah didefinisikan, atau '' sebagai fallback.
         $base = defined('BASE_URL') ? BASE_URL : '';
-        // Hapus '/' di ujung base dan di awal path, lalu gabung dengan satu '/' di tengah.
+        // Pastikan hanya ada satu '/' pemisah di antara $base dan $path.
         return rtrim($base, '/') . '/' . ltrim($path, '/');
     }
 
     /**
-     * renderView(): memanggil file View dari folder views/ dan mengirim data ke dalamnya.
-     * Contoh: $this->renderView('auth/login', ['old' => []]);  -> membuka views/auth/login.php
-     * Dipanggil dari hampir semua method controller, contoh:
-     *   AuthController.php line 52 (showLogin)
+     * renderView()
+     * Memuat file template di folder views/ dan mengekstrak array $data menjadi variabel PHP di dalam View.
+     *
+     * CARA KERJA:
+     * 1. Mengambil dan menghapus flash message via pullFlash() (line 346).
+     * 2. Menyuntikkan variabel default $success & $error ke $data (bisa ditimpa bila controller mengirim $error langsung).
+     * 3. Mengecek keberadaan file views/$view.php; jika tidak ada, tampilkan HTTP 404.
+     * 4. Mengekstrak array $data menjadi variabel lokal via extract(..., EXTR_SKIP) lalu me-require file view.
+     *
+     * KETERGANTUNGAN:
+     * - Memanggil: pullFlash() (lihat di line 346).
+     * - Dipanggil oleh hampir seluruh method tampilan di 7 controller anak.
+     * - Variabel $success dan $error yang disuntikkan otomatis dibaca oleh file views/layouts/alert.php line 4.
      */
     protected function renderView(string $view, array $data = []): void
     {
-        // Ambil flash message (pesan sekali-tampil) dan hapus dari session.
+        // Ambil pesan flash sekali-tampil dari session lalu hapus.
         $flash = $this->pullFlash();
-        // Gabungkan: default $success/$error dari flash, tapi data dari controller boleh menimpa.
+        // Gabungkan flash ke $data; $data dari controller (kanan) meng-override flash bila key sama.
         $data = array_merge(['success' => $flash['success'], 'error' => $flash['error']], $data);
-        // Susun lokasi file view: naik satu folder dari controllers/ lalu masuk views/.
+        // Susun path fisik file view di folder views/.
         $viewFile = __DIR__ . '/../views/' . $view . '.php';
-        // Kalau file view belum dibuat tim View, tampilkan pesan jelas (bukan error PHP membingungkan).
+        // Jika template tidak ditemukan, kirim status 404 dan pesan aman (di-escape htmlspecialchars).
         if (!file_exists($viewFile)) {
-            // Kirim status HTTP 404 (halaman tidak ditemukan).
             http_response_code(404);
-            // htmlspecialchars mencegah XSS kalau nama view berasal dari input.
             echo 'View tidak ditemukan: ' . htmlspecialchars($view, ENT_QUOTES, 'UTF-8');
-            // Hentikan method (tidak ada yang bisa dirender).
             return;
         }
-        // Ubah isi array $data jadi variabel biasa: ['pesananList' => ...] -> $pesananList.
-        // EXTR_SKIP = jangan timpa variabel lokal yang sudah ada ($view, $data, $flash, $viewFile).
+        // Ubah tiap key asosiatif di $data menjadi variabel PHP ($pesanan, $motorList, dll);
+        // EXTR_SKIP mencegah penimpaan variabel internal ($view, $data, $flash, $viewFile).
         extract($data, EXTR_SKIP);
-        // Muat file view; semua variabel di atas langsung bisa dipakai di dalamnya.
+        // Jalankan file template HTML+PHP yang diminta.
         require $viewFile;
     }
 
     /**
-     * redirect(): pindah halaman lalu hentikan script.
-     * Dipakai setelah proses POST (pola Post-Redirect-Get) supaya refresh tidak submit ulang.
+     * redirect()
+     * Mengalihkan browser ke rute tujuan menggunakan pola Post-Redirect-Get lalu menghentikan skrip (exit).
+     *
+     * KETERGANTUNGAN:
+     * - Memanggil: url() (lihat di line 95).
+     * - Dipanggil oleh seluruh controller anak setelah operasi POST / validasi gagal / belum login.
      */
     protected function redirect(string $path): void
     {
-        // Kirim header Location ke browser dengan URL lengkap.
+        // Kirim header HTTP Location agar browser melakukan request GET ke rute tujuan.
         header('Location: ' . $this->url($path));
-        // exit WAJIB supaya kode di bawah redirect tidak ikut jalan.
+        // Wajib exit agar baris PHP di bawahnya tidak ikut dieksekusi.
         exit;
     }
 
     /**
-     * jsonResponse(): kirim jawaban format JSON (untuk AJAX / fetch dari JavaScript).
+     * jsonResponse()
+     * Mengirim respons berformat JSON beserta status HTTP-nya (disediakan untuk endpoint AJAX/API).
      */
     protected function jsonResponse(array $data, int $status = 200): void
     {
-        // Set kode status HTTP (200 sukses, 400 salah input, 403 dilarang, dst).
         http_response_code($status);
-        // Beri tahu browser bahwa isinya JSON dengan encoding UTF-8.
         header('Content-Type: application/json; charset=utf-8');
-        // Ubah array PHP jadi teks JSON; UNESCAPED_UNICODE agar huruf Indonesia tidak jadi \uXXXX.
         echo json_encode($data, JSON_UNESCAPED_UNICODE);
-        // Hentikan script setelah JSON terkirim.
         exit;
     }
 
-    // ================================================================
-    //  BAGIAN 3 — HELPER INPUT
-    // ================================================================
+    // =========================================================================
+    // BAGIAN 3: HELPER PEMBACAAN INPUT HTTP
+    // =========================================================================
 
     /**
-     * isPost(): true kalau request ini adalah POST (form disubmit).
+     * isPost()
+     * Mengecek apakah request HTTP saat ini menggunakan metode POST.
      */
     protected function isPost(): bool
     {
-        // $_SERVER['REQUEST_METHOD'] berisi 'GET' / 'POST' / dst.
         return ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST';
     }
 
     /**
-     * requirePost(): dipakai di method yang MENGUBAH data (store, update, delete, dll).
-     * Kalau diakses lewat URL biasa (GET), user dilempar ke halaman $fallbackPath.
+     * requirePost()
+     * Memastikan method controller pengubah data hanya bisa diakses via POST.
+     * Jika diakses via GET, set flash error dan redirect ke $fallbackPath.
+     *
+     * KETERGANTUNGAN:
+     * - Memanggil: isPost() (line 176), setFlash() (line 336), redirect() (line 144).
+     * - Dipanggil di baris awal method store/update/delete/prosesBayar/terimaOrder/updateProgres.
      */
     protected function requirePost(string $fallbackPath): void
     {
-        // Kalau bukan POST...
         if (!$this->isPost()) {
-            // ...simpan pesan error untuk ditampilkan di halaman tujuan...
             $this->setFlash('error', 'Permintaan tidak valid.');
-            // ...lalu kembalikan ke halaman aman.
             $this->redirect($fallbackPath);
         }
     }
 
     /**
-     * input(): ambil nilai $_POST[$key] sebagai string yang sudah di-trim (spasi ujung dibuang).
-     * Kalau key tidak ada, kembalikan $default.
+     * input()
+     * Mengambil satu nilai string dari $_POST[$key] dan melakukan trim spasi tepi.
+     * Mengembalikan $default jika key tidak ada atau bukan bertipe string (misal array).
      */
     protected function input(string $key, string $default = ''): string
     {
-        // Kalau key tidak dikirim atau bukan string (misal array), pakai default.
         if (!isset($_POST[$key]) || !is_string($_POST[$key])) {
             return $default;
         }
-        // Buang spasi/enter di awal & akhir.
         return trim($_POST[$key]);
     }
 
     /**
-     * queryInt(): ambil parameter integer dari $_GET atau $_POST (atau fallback $default).
+     * queryInt()
+     * Mengambil parameter bilangan bulat (seperti id atau edit) dari $_POST lebih dulu,
+     * atau dari $_GET jika tidak ada di $_POST, atau $default jika keduanya tidak ada.
      */
     protected function queryInt(string $key, int $default = 0): int
     {
@@ -212,94 +227,93 @@ abstract class BaseController
         return $default;
     }
 
-    // ================================================================
-    //  BAGIAN 4 — SESSION LOGIN & ROLE
-    // ================================================================
+    // =========================================================================
+    // BAGIAN 4: SESSION LOGIN & OTORISASI ROLE
+    // =========================================================================
 
     /**
-     * isLoggedIn(): true kalau user sudah login.
-     * Session 'user_id' diisi di AuthController.php line 70 (method login).
+     * isLoggedIn()
+     * Mengecek apakah $_SESSION['user_id'] sudah terisi (diisi oleh file controllers/AuthController.php line 79).
      */
     protected function isLoggedIn(): bool
     {
-        // Login dianggap sah kalau ada user_id di session.
         return isset($_SESSION['user_id']);
     }
 
     /**
-     * currentUserId(): ID dari tabel USERS milik user yang login (null kalau belum login).
+     * currentUserId()
+     * Mengembalikan ID akun tabel USERS yang sedang login dari $_SESSION['user_id'], atau null.
      */
     protected function currentUserId(): ?int
     {
-        // Cast ke int supaya aman dipakai sebagai parameter query.
         return isset($_SESSION['user_id']) ? (int)$_SESSION['user_id'] : null;
     }
 
     /**
-     * currentRole(): role user yang login ('pelanggan' / 'admin' / 'mekanik' / 'mitra').
+     * currentRole()
+     * Mengembalikan role pengguna yang sedang login dari $_SESSION['role'], atau null.
      */
     protected function currentRole(): ?string
     {
-        // Ambil dari session, null kalau belum login.
         return $_SESSION['role'] ?? null;
     }
 
     /**
-     * currentProfilId(): ID profil sesuai role.
-     *   pelanggan -> PELANGGAN.id_pelanggan
-     *   mekanik   -> MEKANIK.id_mekanik
-     *   mitra     -> MITRA_BENGKEL.id_mitra
-     *   admin     -> null (admin tidak punya tabel profil)
+     * currentProfilId()
+     * Mengembalikan ID tabel profil anak yang disimpan di $_SESSION['profil_id'] saat login:
+     * pelanggan -> id_pelanggan, mekanik -> id_mekanik, mitra -> id_mitra, admin -> id_admin/null.
+     * (Diisi oleh file controllers/AuthController.php line 79 via file models/UserModel.php line 149).
      */
     protected function currentProfilId(): ?int
     {
-        // Kalau profil_id kosong (misal admin) kembalikan null.
         return isset($_SESSION['profil_id']) ? (int)$_SESSION['profil_id'] : null;
     }
 
     /**
-     * requireLogin(): halaman wajib login. Kalau belum, lempar ke /login.
+     * requireLogin()
+     * Mengarahkan pengguna ke /login jika belum login.
+     * Dipanggil oleh: requireRole() (line 286) dan file controllers/PembayaranController.php line 55.
      */
     protected function requireLogin(): void
     {
-        // Kalau belum login...
         if (!$this->isLoggedIn()) {
-            // ...beri pesan...
             $this->setFlash('error', 'Silakan login terlebih dahulu.');
-            // ...dan arahkan ke halaman login (lihat AuthController.php line 52, method showLogin).
             $this->redirect('/login');
         }
     }
 
     /**
-     * requireRole(): halaman hanya boleh untuk role tertentu.
-     * Contoh: $this->requireRole('admin');  atau  $this->requireRole(['admin', 'mitra']);
-     * Dipanggil di constructor setiap controller, contoh:
-     *   PelangganController.php line 43 (constructor)
+     * requireRole()
+     * Membatasi akses halaman/aksi hanya untuk role yang diizinkan.
+     * Bila role tidak cocok, pengguna diarahkan balik ke dashboard rolenya sendiri via homePathForRole().
+     *
+     * KETERGANTUNGAN:
+     * - Dipanggil di __construct() atau method di AdminKatalogController, PelangganController,
+     *   PesananController, MitraController, MekanikController, dan PembayaranController.
      */
     protected function requireRole($roles): void
     {
-        // Pastikan sudah login dulu (kalau belum akan di-redirect ke /login).
+        // Pastikan sudah login dulu.
         $this->requireLogin();
-        // Ubah jadi array supaya string tunggal maupun array bisa diproses sama.
+        // Normalkan $roles menjadi array agar string tunggal maupun array diproses seragam.
         $roles = (array)$roles;
-        // Kalau role user TIDAK ada di daftar yang diizinkan...
+        // Jika role saat ini tidak berada di daftar whitelist $roles, tolak dan redirect ke dashboardnya sendiri.
         if (!in_array($this->currentRole(), $roles, true)) {
-            // ...beri pesan dilarang...
             $this->setFlash('error', 'Anda tidak punya akses ke halaman tersebut.');
-            // ...dan kembalikan ke halaman beranda sesuai role-nya sendiri.
             $this->redirect($this->homePathForRole((string)$this->currentRole()));
         }
     }
 
     /**
-     * homePathForRole(): menentukan halaman beranda tiap role.
-     * Dipakai di requireRole (di atas) dan di AuthController.php line 70 (login).
-     * ASUMSI route — samakan dengan file router tim.
+     * homePathForRole()
+     * Mengembalikan rute dashboard beranda sesuai role pengguna.
+     *
+     * KETERGANTUNGAN:
+     * - Dipanggil oleh: requireRole() (line 286) dan AuthController::showLogin/login/showRegister.
+     * - Rute tujuan harus terdaftar di file public/index.php line 60.
      */
     protected function homePathForRole(string $role): string
     {
-        // Pilih path sesuai role (sinkron dengan public/index.php).
         switch ($role) {
             case self::ROLE_PELANGGAN:
                 return '/pelanggan/dashboard';
@@ -310,86 +324,73 @@ abstract class BaseController
             case self::ROLE_MITRA:
                 return '/mitra/dashboard';
             default:
-                // Role tidak dikenal -> balik ke login.
                 return '/login';
         }
     }
 
-    // ================================================================
-    //  BAGIAN 5 — FLASH MESSAGE (pesan sekali tampil setelah redirect)
-    // ================================================================
+    // =========================================================================
+    // BAGIAN 5: FLASH MESSAGE
+    // =========================================================================
 
     /**
-     * setFlash(): simpan pesan di session. $type isinya 'success' atau 'error'.
-     * Pesan akan dibaca oleh pullFlash() di request berikutnya.
+     * setFlash()
+     * Menyimpan pesan notifikasi sekali-tampil ke $_SESSION['_flash'][$type].
+     * (Selaras dengan file helpers/auth_helper.php line 105).
      */
     protected function setFlash(string $type, string $message): void
     {
-        // Simpan ke $_SESSION['_flash'][tipe] = pesan.
         $_SESSION['_flash'][$type] = $message;
     }
 
     /**
-     * pullFlash(): ambil semua flash lalu HAPUS (supaya pesan tidak muncul dua kali).
-     * Dipanggil otomatis oleh renderView di atas.
+     * pullFlash()
+     * Mengambil pesan 'success' dan 'error' dari $_SESSION['_flash'] lalu langsung menghapusnya.
+     * Dipanggil otomatis oleh renderView() (line 108).
      */
     protected function pullFlash(): array
     {
-        // Susun hasil; kalau tidak ada pesan, isinya null.
         $hasil = [
             'success' => $_SESSION['_flash']['success'] ?? null,
             'error'   => $_SESSION['_flash']['error'] ?? null,
         ];
-        // Hapus flash dari session.
         unset($_SESSION['_flash']);
-        // Kembalikan pesan yang tadi diambil.
         return $hasil;
     }
 
-    // ================================================================
-    //  BAGIAN 6 — HELPER ERROR DATABASE (termasuk error Trigger)
-    // ================================================================
+    // =========================================================================
+    // BAGIAN 6: PENERJEMAH ERROR DATABASE
+    // =========================================================================
 
     /**
-     * dbErrorMessage(): mengubah PDOException jadi pesan yang ramah dibaca user.
+     * dbErrorMessage()
+     * Mengonversi PDOException menjadi pesan error ramah pengguna sesuai kode error MySQL/SQLSTATE:
+     * - SQLSTATE 45000 : Error SIGNAL buatan Trigger database -> tampilkan pesan trigger.
+     * - Kode 1062      : Duplicate entry (UNIQUE KEY, misal email atau plat nomor kembar).
+     * - Kode 1451      : Foreign key parent constraint (gagal hapus karena dipakai transaksi lain).
+     * - Kode 1452      : Foreign key child constraint (referensi ID tidak ditemukan).
+     * - Lainnya        : Catat ke error_log() server dan tampilkan pesan $fallback yang aman.
      *
-     * Kasus yang dikenali (MySQL/MariaDB):
-     *  - SQLSTATE '45000' : error yang sengaja dilempar Trigger lewat SIGNAL
-     *                       (contoh: stok sparepart habis). Pesan trigger ditampilkan.
-     *  - kode 1062        : data duplikat (misal plat nomor kembar).
-     *  - kode 1451        : data tidak bisa dihapus karena masih dipakai tabel lain.
-     *  - kode 1452        : data referensi (foreign key) tidak ada.
-     *
-     * Dipakai oleh: PesananController.php line 88 (store),
-     *               PelangganController.php line 149 (storeMotor),
-     *               AdminKatalogController.php line 188 (deleteLayanan).
+     * KETERGANTUNGAN:
+     * - Dipanggil di blok catch (PDOException $e) hampir seluruh Controller anak.
      */
     protected function dbErrorMessage(PDOException $e, string $fallback): string
     {
-        // SQLSTATE (5 karakter) ada di errorInfo[0]; kalau tidak ada pakai getCode().
-        $sqlState = (string)($e->errorInfo[0] ?? $e->getCode());
-        // Kode error khusus MySQL ada di errorInfo[1].
+        $sqlState   = (string)($e->errorInfo[0] ?? $e->getCode());
         $driverCode = (int)($e->errorInfo[1] ?? 0);
-        // Teks error dari database ada di errorInfo[2].
-        $driverMsg = (string)($e->errorInfo[2] ?? $e->getMessage());
+        $driverMsg  = (string)($e->errorInfo[2] ?? $e->getMessage());
 
-        // Error dari Trigger (SIGNAL SQLSTATE '45000') -> tampilkan pesan buatan tim DB.
         if ($sqlState === '45000') {
             return 'Pesanan ditolak: ' . $driverMsg;
         }
-        // Data duplikat (UNIQUE constraint).
         if ($driverCode === 1062) {
             return 'Data sudah terdaftar (duplikat). Periksa kembali isian Anda.';
         }
-        // Tidak bisa hapus karena dipakai data lain.
         if ($driverCode === 1451) {
             return 'Data tidak bisa dihapus karena masih dipakai data lain.';
         }
-        // Foreign key tidak valid.
         if ($driverCode === 1452) {
             return 'Data referensi tidak ditemukan. Muat ulang halaman lalu coba lagi.';
         }
-        // Error tidak dikenal: catat detail di log server (bukan ke user) lalu pakai pesan umum.
         error_log('[DB ERROR] ' . $e->getMessage());
         return $fallback;
     }

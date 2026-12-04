@@ -1,11 +1,31 @@
-# Line 1: Mengaktifkan mesin penulisan ulang URL (URL Rewriting) pada server Apache.
+# ============================================================================
+# FILE: public/.htaccess
+# DESKRIPSI: Aturan Apache URL Rewriting untuk Front Controller.
+# ============================================================================
+# CARA KERJA:
+# Memastikan seluruh URL bersih (pretty URL) seperti /login, /pesanan/create,
+# atau /admin/laporan yang tidak merujuk ke file/folder fisik langsung
+# diteruskan secara internal ke public/index.php agar diproses oleh Router.
+#
+# KETERGANTUNGAN:
+# - Mengarahkan semua request ke: file public/index.php line 25
+# - Harus selaras dengan BASE_URL pada file config/app.php line 49
+#
+# DAMPAK BILA DIEDIT:
+# - Jika file tujuan 'index.php' di baris RewriteRule diubah atau RewriteEngine
+#   dimatikan, seluruh rute selain '/' pada file public/index.php line 60
+#   akan menghasilkan error 404 Not Found dari Apache.
+# ============================================================================
+
+# Mengaktifkan modul mod_rewrite Apache pada direktori public/ beserta sub-direktorinya.
 RewriteEngine On
 
-# Line 4: Kondisi 1 — Jika URL yang diminta BUKAN merupakan nama file asli yang ada di server (misal style.css atau logo.png)...
+# Kondisi 1: Jalankan aturan di bawah hanya jika path yang diminta BUKAN file fisik asli di server (mis. CSS/JS/gambar).
 RewriteCond %{REQUEST_FILENAME} !-f
 
-# Line 7: Kondisi 2 — ...dan BUKAN merupakan nama folder asli yang ada di server...
+# Kondisi 2: Dan path yang diminta BUKAN direktori/folder fisik asli di server.
 RewriteCond %{REQUEST_FILENAME} !-d
 
-# Line 10: ...maka alihkan seluruh permintaan tersebut secara internal ke file public/index.php (line 1) untuk diproses oleh Router.
+# Aturan utama: Arahkan seluruh request yang lolos 2 kondisi di atas ke index.php (lihat di file public/index.php line 25).
+# Flag [L] (Last) menghentikan pemrosesan rule rewrite lain setelah rule ini cocok.
 RewriteRule ^ index.php [L]
