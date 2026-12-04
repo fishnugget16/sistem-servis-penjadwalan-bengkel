@@ -79,7 +79,7 @@ sistem-servis-penjadwalan-bengkel/
 
 ---
 
-## Tim Pengembang
+## Tim Development (06)
 
 <table>
   <tr>
