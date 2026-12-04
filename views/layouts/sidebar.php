@@ -1,36 +1,36 @@
 <?php
 /**
- * Menu samping ditentukan oleh role pada session, bukan query atau model.
- * Controller perlu mengisi $_SESSION['role'] dengan ADMIN, MITRA_BENGKEL,
- * MEKANIK, atau PELANGGAN sesuai role akun.
+ * Menu samping ditentukan oleh role pada session.
  */
 $sidebarRole = strtoupper((string) ($_SESSION['role'] ?? ''));
 $sidebarMenus = [
     'PELANGGAN' => [
-        ['Ringkasan', '?page=pelanggan.dashboard'],
-        ['Profil & Motor', '?page=pelanggan.profil_motor'],
-        ['Buat Pesanan', '?page=pelanggan.order_form'],
-        ['Riwayat Pesanan', '?page=pelanggan.riwayat_pesanan'],
+        ['Ringkasan', BASE_URL . '/pelanggan/dashboard'],
+        ['Profil & Motor', BASE_URL . '/pelanggan/profil'],
+        ['Buat Pesanan', BASE_URL . '/pesanan/create'],
+        ['Riwayat Pesanan', BASE_URL . '/pesanan/riwayat'],
+    ],
+    'MITRA' => [
+        ['Ringkasan', BASE_URL . '/mitra/dashboard'],
+        ['Pesanan Masuk', BASE_URL . '/mitra/order-masuk'],
     ],
     'MITRA_BENGKEL' => [
-        ['Ringkasan', '?page=mitra.dashboard'],
-        ['Pesanan Masuk', '?page=mitra.order_masuk'],
-        ['Tugaskan Mekanik', '?page=mitra.assign_mekanik'],
+        ['Ringkasan', BASE_URL . '/mitra/dashboard'],
+        ['Pesanan Masuk', BASE_URL . '/mitra/order-masuk'],
     ],
     'MEKANIK' => [
-        ['Ringkasan', '?page=mekanik.dashboard'],
+        ['Ringkasan & Tugas', BASE_URL . '/mekanik/dashboard'],
     ],
     'ADMIN' => [
-        ['Ringkasan', '?page=admin.dashboard'],
-        ['Kelola Mitra', '?page=admin.kelola_mitra'],
-        ['Kelola Layanan', '?page=admin.kelola_layanan'],
-        ['Kelola Sparepart', '?page=admin.kelola_sparepart'],
-        ['Laporan Transaksi', '?page=admin.laporan_transaksi'],
+        ['Ringkasan', BASE_URL . '/admin/dashboard'],
+        ['Kelola Mitra', BASE_URL . '/admin/mitra'],
+        ['Kelola Layanan', BASE_URL . '/admin/layanan'],
+        ['Kelola Sparepart', BASE_URL . '/admin/sparepart'],
+        ['Laporan Transaksi', BASE_URL . '/admin/laporan'],
     ],
 ];
 $menusForRole = $sidebarMenus[$sidebarRole] ?? [];
 ?>
-<!-- Tautan menu merupakan kontrak route sementara untuk koordinasi controller. -->
 <aside class="col-md-3 col-lg-2 bg-light min-vh-100 p-3">
     <nav aria-label="Navigasi utama">
         <ul class="nav nav-pills flex-column gap-1">

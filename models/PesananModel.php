@@ -5,12 +5,6 @@ require_once __DIR__ . '/BaseModel.php';
  * PesananModel
  * Tabel: PESANAN, DETAIL_LAYANAN_PESANAN, DETAIL_SPAREPART
  * (membaca juga: LAYANAN, SPAREPART, MOTOR, MITRA_BENGKEL, MEKANIK, PELANGGAN, USERS, PEMBAYARAN)
- *
- * PRASYARAT DATABASE (jalankan sekali di phpMyAdmin):
- *   ALTER TABLE PESANAN
- *     MODIFY id_motor INT UNSIGNED NULL,
- *     MODIFY jadwal   DATETIME NULL;
- * Tanpa ini, pesanan "Hanya Sparepart" (tanpa motor & jadwal) akan ditolak database.
  */
 class PesananModel extends BaseModel
 {
@@ -146,7 +140,7 @@ class PesananModel extends BaseModel
                 );
             }
 
-            // ---- simpan detail sparepart + kurangi stok ----
+            // ---- simpan detail sparepart (pengurangan stok & update estimasi_biaya ditangani trigger database) ----
             foreach ($sparepartRows as [$idSp, $qty, $harga, $subtotal]) {
                 $this->execute(
                     "INSERT INTO DETAIL_SPAREPART (id_pesanan, id_sparepart, jumlah, harga_satuan, subtotal)
@@ -156,10 +150,6 @@ class PesananModel extends BaseModel
                         number_format($harga, 2, '.', ''),
                         number_format($subtotal, 2, '.', ''),
                     ]
-                );
-                $this->execute(
-                    "UPDATE SPAREPART SET stok = stok - ? WHERE id_sparepart = ?",
-                    [$qty, $idSp]
                 );
             }
 

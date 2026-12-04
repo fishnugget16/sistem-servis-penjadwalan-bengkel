@@ -1,7 +1,7 @@
 <?php
 /**
  * Daftar histori dan status pesanan pelanggan.
- * Variabel controller: $pesananList berupa daftar pesanan milik pelanggan aktif.
+ * Variabel controller: $pesananList.
  */
 $pageTitle = 'Riwayat Pesanan';
 require __DIR__ . '/../layouts/header.php';
@@ -13,17 +13,23 @@ require __DIR__ . '/../layouts/navbar.php';
         <?php require __DIR__ . '/../layouts/alert.php'; ?>
         <h1 class="h3">Riwayat pesanan</h1>
         <div class="table-responsive"><table class="table table-striped">
-            <thead><tr><th>Kode</th><th>Tanggal</th><th>Status</th><th>Estimasi</th><th></th></tr></thead>
+            <thead><tr><th>No. Pesanan</th><th>Tanggal</th><th>Jenis</th><th>Status</th><th>Pembayaran</th><th>Estimasi</th><th></th></tr></thead>
             <tbody>
-            <?php foreach (($pesananList ?? []) as $pesanan): ?>
-                <tr>
-                    <td><?= htmlspecialchars((string) ($pesanan['kode_pesanan'] ?? ''), ENT_QUOTES, 'UTF-8') ?></td>
-                    <td><?= htmlspecialchars((string) ($pesanan['created_at'] ?? ''), ENT_QUOTES, 'UTF-8') ?></td>
-                    <td><?= htmlspecialchars((string) ($pesanan['status'] ?? ''), ENT_QUOTES, 'UTF-8') ?></td>
-                    <td><?= htmlspecialchars((string) ($pesanan['estimasi_biaya'] ?? ''), ENT_QUOTES, 'UTF-8') ?></td>
-                    <td><a href="?page=pelanggan.detail_pesanan&id=<?= urlencode((string) ($pesanan['id_pesanan'] ?? '')) ?>">Lacak/detail</a></td>
-                </tr>
-            <?php endforeach; ?>
+            <?php if (empty($pesananList)): ?>
+                <tr><td colspan="7" class="text-muted">Belum ada riwayat pesanan.</td></tr>
+            <?php else: ?>
+                <?php foreach ($pesananList as $pesanan): ?>
+                    <tr>
+                        <td>#<?= (int) ($pesanan['id_pesanan'] ?? 0) ?></td>
+                        <td><?= htmlspecialchars((string) ($pesanan['created_at'] ?? ''), ENT_QUOTES, 'UTF-8') ?></td>
+                        <td><?= htmlspecialchars((string) ($pesanan['jenis_pesanan'] ?? ''), ENT_QUOTES, 'UTF-8') ?></td>
+                        <td><?= htmlspecialchars((string) ($pesanan['status'] ?? ''), ENT_QUOTES, 'UTF-8') ?></td>
+                        <td><?= htmlspecialchars((string) ($pesanan['status_pembayaran'] ?? 'belum_bayar'), ENT_QUOTES, 'UTF-8') ?></td>
+                        <td><?= formatRupiah($pesanan['estimasi_biaya'] ?? 0) ?></td>
+                        <td><a href="<?= BASE_URL ?>/pesanan/detail?id=<?= (int) ($pesanan['id_pesanan'] ?? 0) ?>">Lacak / detail</a></td>
+                    </tr>
+                <?php endforeach; ?>
+            <?php endif; ?>
             </tbody>
         </table></div>
     </main>

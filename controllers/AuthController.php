@@ -28,22 +28,20 @@
 
 // Muat kelas induk (helper renderView, redirect, session, dll).
 require_once __DIR__ . '/BaseController.php';
-// Muat model user (query ke tabel USERS dan profilnya ada di sini, bukan di controller).
+// Muat model user & mitra (query ke tabel USERS dan MITRA_BENGKEL).
 require_once __DIR__ . '/../models/UserModel.php';
+require_once __DIR__ . '/../models/MitraMekanikModel.php';
 
 class AuthController extends BaseController
 {
-    // Properti untuk menyimpan objek UserModel; private = hanya dipakai di kelas ini.
-    private $userModel;
+    private UserModel $userModel;
+    private MitraMekanikModel $mitraModel;
 
-    /**
-     * Constructor: otomatis jalan saat AuthController dibuat (new AuthController()).
-     * Tidak ada requireLogin di sini karena halaman login/register harus bisa dibuka tamu.
-     */
-    public function __construct()
+    public function __construct(?PDO $pdo = null)
     {
-        // Buat objek model sekali saja, dipakai ulang oleh semua method di bawah.
-        $this->userModel = new UserModel();
+        parent::__construct($pdo);
+        $this->userModel  = new UserModel($this->db);
+        $this->mitraModel = new MitraMekanikModel($this->db);
     }
 
     /**
@@ -115,10 +113,11 @@ class AuthController extends BaseController
         session_regenerate_id(true);
         // Simpan ID user. Dibaca oleh BaseController.php line 199 (isLoggedIn).
         $_SESSION['user_id'] = (int)$user['id_user'];
-        // Simpan role. Dibaca oleh BaseController.php line 256 (requireRole).
+        // Simpan role. Dibaca oleh BaseController.php (requireRole).
         $_SESSION['role'] = $user['role'];
-        // Simpan nama untuk ditampilkan di navbar.
-        $_SESSION['nama'] = $user['nama'];
+        // Simpan nama & email untuk ditampilkan di navbar.
+        $_SESSION['nama']  = $user['nama'];
+        $_SESSION['email'] = $user['email'];
         // Cari ID profil sesuai role (id_pelanggan / id_mekanik / id_mitra; admin = null).
         // ↳ models/UserModel.php -> getProfilId($idUser, $role) : int|null
         $_SESSION['profil_id'] = $this->userModel->getProfilId((int)$user['id_user'], $user['role']);
@@ -139,8 +138,11 @@ class AuthController extends BaseController
         if ($this->isLoggedIn()) {
             $this->redirect($this->homePathForRole((string)$this->currentRole()));
         }
-        // Tampilkan views/auth/register.php dengan $old kosong.
-        $this->renderView('auth/register', ['old' => []]);
+        // Tampilkan views/auth/register.php dengan daftar mitra aktif untuk opsi mekanik.
+        $this->renderView('auth/register', [
+            'old'       => [],
+            'mitraList' => $this->mitraModel->getMitraAktif(),
+        ]);
     }
 
     /**
@@ -208,13 +210,22 @@ class AuthController extends BaseController
         // Validasi khusus mekanik.
         if ($role === self::ROLE_MEKANIK) {
             // Mekanik harus bernaung di satu mitra bengkel.
-            $idMitra = (int)$this->input('id_mitra');
-            // ID mitra harus angka positif.
+            $idMitra      = (int)$this->input('id_mitra');
+            $noHpMekanik  = $this->input('no_hp');
+            $spesialisasi = $this->input('spesialisasi');
+            // ID mitra harus angka positif dan aktif.
             if ($idMitra <= 0) {
                 $errors[] = 'Mitra bengkel wajib dipilih.';
             }
+            if ($noHpMekanik !== '' && !preg_match('/^[0-9+]{8,15}$/', $noHpMekanik)) {
+                $errors[] = 'No HP mekanik harus 8-15 digit angka.';
+            }
             // Susun data untuk tabel MEKANIK (status awal diatur default 'tersedia' oleh database/model).
-            $dataProfil = ['id_mitra' => $idMitra];
+            $dataProfil = [
+                'id_mitra'     => $idMitra,
+                'no_hp'        => $noHpMekanik,
+                'spesialisasi' => $spesialisasi,
+            ];
         }
 
         // Cek email unik hanya kalau format email sudah benar (hemat query).
@@ -229,9 +240,10 @@ class AuthController extends BaseController
         if (!empty($errors)) {
             // Gabungkan semua pesan jadi SATU string $error supaya View cukup menampilkan satu variabel.
             $this->renderView('auth/register', [
-                'error' => implode(' ', $errors),
+                'error'     => implode(' ', $errors),
+                'mitraList' => $this->mitraModel->getMitraAktif(),
                 // Kirim balik isian lama agar user tidak mengetik ulang dari nol.
-                'old'   => ['role' => $role, 'nama' => $nama, 'email' => $email] + $dataProfil,
+                'old'       => ['role' => $role, 'nama' => $nama, 'email' => $email] + $dataProfil,
             ]);
             return;
         }
@@ -254,10 +266,10 @@ class AuthController extends BaseController
             $this->userModel->createWithProfile($dataUser, $role, $dataProfil);
         } catch (PDOException $e) {
             // Ubah error database jadi pesan ramah.
-            // ↳ dbErrorMessage : lihat BaseController.php line 343
             $this->renderView('auth/register', [
-                'error' => $this->dbErrorMessage($e, 'Pendaftaran gagal. Silakan coba lagi.'),
-                'old'   => ['role' => $role, 'nama' => $nama, 'email' => $email] + $dataProfil,
+                'error'     => $this->dbErrorMessage($e, 'Pendaftaran gagal. Silakan coba lagi.'),
+                'mitraList' => $this->mitraModel->getMitraAktif(),
+                'old'       => ['role' => $role, 'nama' => $nama, 'email' => $email] + $dataProfil,
             ]);
             return;
         }

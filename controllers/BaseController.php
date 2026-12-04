@@ -67,12 +67,22 @@ abstract class BaseController
     const MEKANIK_TERSEDIA = 'tersedia';
     const MEKANIK_BERTUGAS = 'bertugas';
 
-    // Status verifikasi MITRA_BENGKEL (ASUMSI: nilai enum-nya 'pending', 'terverifikasi', 'suspend').
-    const MITRA_TERVERIFIKASI = 'terverifikasi';
-    const MITRA_SUSPEND       = 'suspend';
+    // Status aktif MITRA_BENGKEL sesuai ENUM database ('aktif', 'nonaktif', 'suspended').
+    const MITRA_AKTIF         = 'aktif';
+    const MITRA_NONAKTIF      = 'nonaktif';
+    const MITRA_SUSPEND       = 'suspended';
+    const MITRA_TERVERIFIKASI = 'aktif';
 
     // Status pembayaran saat sudah dibayar.
     const BAYAR_LUNAS = 'lunas';
+
+    /** @var PDO|null Koneksi database opsional yang disuntikkan oleh Front Controller. */
+    protected ?PDO $db = null;
+
+    public function __construct(?PDO $pdo = null)
+    {
+        $this->db = $pdo;
+    }
 
     // ================================================================
     //  BAGIAN 2 — HELPER TAMPILAN & NAVIGASI
@@ -188,6 +198,20 @@ abstract class BaseController
         return trim($_POST[$key]);
     }
 
+    /**
+     * queryInt(): ambil parameter integer dari $_GET atau $_POST (atau fallback $default).
+     */
+    protected function queryInt(string $key, int $default = 0): int
+    {
+        if (isset($_POST[$key]) && is_scalar($_POST[$key])) {
+            return (int) $_POST[$key];
+        }
+        if (isset($_GET[$key]) && is_scalar($_GET[$key])) {
+            return (int) $_GET[$key];
+        }
+        return $default;
+    }
+
     // ================================================================
     //  BAGIAN 4 — SESSION LOGIN & ROLE
     // ================================================================
@@ -275,16 +299,16 @@ abstract class BaseController
      */
     protected function homePathForRole(string $role): string
     {
-        // Pilih path sesuai role.
+        // Pilih path sesuai role (sinkron dengan public/index.php).
         switch ($role) {
             case self::ROLE_PELANGGAN:
                 return '/pelanggan/dashboard';
             case self::ROLE_ADMIN:
-                return '/admin/katalog';
+                return '/admin/dashboard';
             case self::ROLE_MEKANIK:
-                return '/mekanik/tugas';
+                return '/mekanik/dashboard';
             case self::ROLE_MITRA:
-                return '/mitra/order';
+                return '/mitra/dashboard';
             default:
                 // Role tidak dikenal -> balik ke login.
                 return '/login';

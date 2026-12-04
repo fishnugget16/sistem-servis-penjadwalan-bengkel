@@ -68,8 +68,8 @@ CREATE TABLE USERS (
   email      VARCHAR(150) NOT NULL,
   -- Membuat kolom 'password' bertipe teks maksimal 255 karakter untuk menampung hasil enkripsi hash (bcrypt/Argon2)
   password   VARCHAR(255) NOT NULL,
-  -- Membuat kolom 'role' yang hanya menerima 3 pilihan nilai baku untuk menentukan profil anak pengguna
-  role       ENUM('pelanggan', 'admin', 'mekanik') NOT NULL,
+  -- Membuat kolom 'role' yang menerima 4 pilihan nilai baku untuk menentukan profil anak pengguna
+  role       ENUM('pelanggan', 'admin', 'mekanik', 'mitra') NOT NULL,
   -- Membuat kolom 'created_at' yang otomatis terisi tanggal dan jam saat baris akun pertama kali dibuat
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   -- Membuat kolom 'updated_at' yang otomatis memperbarui tanggal dan jam setiap kali data akun diubah
@@ -131,6 +131,8 @@ CREATE TABLE MITRA_BENGKEL (
   id_mitra     INT UNSIGNED NOT NULL AUTO_INCREMENT,
   -- Membuat kolom 'id_admin' untuk mencatat ID admin yang memverifikasi dan mengelola bengkel mitra ini
   id_admin     INT UNSIGNED NOT NULL,
+  -- Membuat kolom 'id_user' opsional agar akun mitra dapat login melalui tabel USERS
+  id_user      BIGINT UNSIGNED NULL,
   -- Membuat kolom 'nama_bengkel' bertipe teks maksimal 150 karakter dan wajib diisi
   nama_bengkel VARCHAR(150) NOT NULL,
   -- Membuat kolom 'area_cakupan' bertipe teks maksimal 150 karakter untuk menyimpan wilayah layanan bengkel
@@ -143,12 +145,18 @@ CREATE TABLE MITRA_BENGKEL (
   created_at   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   -- Menetapkan kolom 'id_mitra' sebagai kunci utama (Primary Key) tabel MITRA_BENGKEL
   PRIMARY KEY (id_mitra),
+  -- Menetapkan indeks unik opsional pada 'id_user' untuk relasi 1:1 akun login mitra
+  UNIQUE KEY uk_mitra_user (id_user),
   -- Membuat indeks non-unik 'idx_mitra_admin' agar pencarian daftar bengkel per admin berjalan lebih cepat
   KEY idx_mitra_admin (id_admin),
   -- Mendefinisikan aturan Foreign Key bernama 'fk_mitra_admin' pada kolom 'id_admin'
   CONSTRAINT fk_mitra_admin FOREIGN KEY (id_admin)
     -- Merujuk ke ADMIN(id_admin); RESTRICT melarang penghapusan admin jika masih mengelola bengkel mitra
-    REFERENCES ADMIN (id_admin) ON DELETE RESTRICT ON UPDATE CASCADE
+    REFERENCES ADMIN (id_admin) ON DELETE RESTRICT ON UPDATE CASCADE,
+  -- Mendefinisikan aturan Foreign Key bernama 'fk_mitra_user' pada kolom 'id_user'
+  CONSTRAINT fk_mitra_user FOREIGN KEY (id_user)
+    -- Merujuk ke USERS(id_user); SET NULL menjaga data bengkel tetap ada bila akun login dihapus
+    REFERENCES USERS (id_user) ON DELETE SET NULL ON UPDATE CASCADE
 -- Menutup definisi tabel MITRA_BENGKEL dengan mesin penyimpanan InnoDB
 ) ENGINE=InnoDB;
 

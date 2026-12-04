@@ -1,28 +1,43 @@
 <?php
 /**
- * Detail tugas mekanik dan perubahan progres.
- * Variabel controller: $tugas; POST: id_pesanan, status, catatan_mekanik.
+ * Detail tugas mekanik dan perubahan progres berurutan.
+ * Variabel controller: $tugas, $statusBerikutnya.
  */
 $pageTitle = 'Detail Tugas';
 require __DIR__ . '/../layouts/header.php';
 require __DIR__ . '/../layouts/navbar.php';
+
+$labelStatus = [
+    'mekanik_menuju' => 'Berangkat / Mekanik Menuju',
+    'dikerjakan'     => 'Mulai Dikerjakan',
+    'selesai'        => 'Tandai Selesai',
+];
 ?>
 <div class="container-fluid"><div class="row">
     <?php require __DIR__ . '/../layouts/sidebar.php'; ?>
     <main class="col-md-9 col-lg-10 p-4">
         <?php require __DIR__ . '/../layouts/alert.php'; ?>
-        <h1 class="h3">Tugas <?= htmlspecialchars((string) ($tugas['kode_pesanan'] ?? ''), ENT_QUOTES, 'UTF-8') ?></h1>
-        <p>Status: <?= htmlspecialchars((string) ($tugas['status'] ?? ''), ENT_QUOTES, 'UTF-8') ?></p>
-        <p>Keluhan: <?= htmlspecialchars((string) ($tugas['keluhan'] ?? ''), ENT_QUOTES, 'UTF-8') ?></p>
-        <form action="?page=mekanik.detail_tugas" method="POST">
-            <input type="hidden" name="id_pesanan" value="<?= htmlspecialchars((string) ($tugas['id_pesanan'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
-            <label class="form-label" for="catatan_mekanik">Catatan mekanik</label>
+        <h1 class="h3">Tugas #<?= (int) ($tugas['id_pesanan'] ?? 0) ?></h1>
+        <dl class="row">
+            <dt class="col-sm-3">Status</dt><dd class="col-sm-9"><?= htmlspecialchars((string) ($tugas['status'] ?? ''), ENT_QUOTES, 'UTF-8') ?></dd>
+            <dt class="col-sm-3">Pelanggan</dt><dd class="col-sm-9"><?= htmlspecialchars((string) ($tugas['nama_pelanggan'] ?? ''), ENT_QUOTES, 'UTF-8') ?></dd>
+            <dt class="col-sm-3">Motor</dt><dd class="col-sm-9"><?= htmlspecialchars(trim(($tugas['merk_tipe'] ?? '') . ' ' . ($tugas['plat_nomor'] ?? '')), ENT_QUOTES, 'UTF-8') ?></dd>
+            <dt class="col-sm-3">Alamat</dt><dd class="col-sm-9"><?= htmlspecialchars((string) ($tugas['alamat'] ?? ''), ENT_QUOTES, 'UTF-8') ?></dd>
+            <dt class="col-sm-3">Keluhan</dt><dd class="col-sm-9"><?= htmlspecialchars((string) ($tugas['keluhan'] ?? '-'), ENT_QUOTES, 'UTF-8') ?></dd>
+        </dl>
+        <form action="<?= BASE_URL ?>/mekanik/progres" method="POST">
+            <input type="hidden" name="id_pesanan" value="<?= (int) ($tugas['id_pesanan'] ?? 0) ?>">
+            <label class="form-label" for="catatan_mekanik">Catatan mekanik <?= $statusBerikutnya === 'selesai' ? '(wajib saat selesai)' : '(opsional)' ?></label>
             <textarea class="form-control mb-3" id="catatan_mekanik" name="catatan_mekanik"><?= htmlspecialchars((string) ($tugas['catatan_mekanik'] ?? ''), ENT_QUOTES, 'UTF-8') ?></textarea>
-            <!-- Tiga nilai status mencerminkan tahapan progres yang diminta. -->
             <div class="d-flex flex-wrap gap-2">
-                <button class="btn btn-outline-primary" name="status" value="mekanik_menuju" type="submit">Mekanik menuju</button>
-                <button class="btn btn-outline-warning" name="status" value="dikerjakan" type="submit">Mulai dikerjakan</button>
-                <button class="btn btn-success" name="status" value="selesai" type="submit">Tandai selesai</button>
+                <?php if (!empty($statusBerikutnya)): ?>
+                    <button class="btn btn-primary" name="status_baru" value="<?= htmlspecialchars((string) $statusBerikutnya, ENT_QUOTES, 'UTF-8') ?>" type="submit">
+                        <?= htmlspecialchars($labelStatus[$statusBerikutnya] ?? $statusBerikutnya, ENT_QUOTES, 'UTF-8') ?>
+                    </button>
+                <?php else: ?>
+                    <span class="badge text-bg-success align-self-center">Tugas sudah selesai</span>
+                <?php endif; ?>
+                <a class="btn btn-outline-secondary" href="<?= BASE_URL ?>/mekanik/dashboard">Kembali</a>
             </div>
         </form>
     </main>

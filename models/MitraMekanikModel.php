@@ -23,10 +23,27 @@ class MitraMekanikModel extends BaseModel
     public function getAllMitra(): array
     {
         return $this->fetchAll(
-            'SELECT id_mitra, id_admin, nama_bengkel, area_cakupan,
-                    jenis_armada, status_aktif, status_aktif AS status, created_at
+            'SELECT mb.id_mitra, mb.id_admin, mb.id_user, mb.nama_bengkel, mb.area_cakupan,
+                    mb.jenis_armada, mb.status_aktif, mb.status_aktif AS status, mb.created_at,
+                    u.nama AS nama_pemilik, u.email
+               FROM MITRA_BENGKEL mb
+               LEFT JOIN USERS u ON u.id_user = mb.id_user
+              ORDER BY mb.id_mitra DESC'
+        );
+    }
+
+    /**
+     * Ambil bengkel mitra yang berstatus aktif (untuk pilihan dropdown registrasi mekanik).
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function getMitraAktif(): array
+    {
+        return $this->fetchAll(
+            "SELECT id_mitra, nama_bengkel, area_cakupan, jenis_armada
                FROM MITRA_BENGKEL
-              ORDER BY id_mitra DESC'
+              WHERE status_aktif = 'aktif'
+              ORDER BY nama_bengkel ASC"
         );
     }
 
@@ -41,10 +58,12 @@ class MitraMekanikModel extends BaseModel
     public function getMitraById(int $idMitra): ?array
     {
         return $this->fetchOne(
-            'SELECT id_mitra, id_admin, nama_bengkel, area_cakupan,
-                    jenis_armada, status_aktif, status_aktif AS status, created_at
-               FROM MITRA_BENGKEL
-              WHERE id_mitra = ?',
+            'SELECT mb.id_mitra, mb.id_admin, mb.id_user, mb.nama_bengkel, mb.area_cakupan,
+                    mb.jenis_armada, mb.status_aktif, mb.status_aktif AS status, mb.created_at,
+                    u.nama AS nama_pemilik, u.email
+               FROM MITRA_BENGKEL mb
+               LEFT JOIN USERS u ON u.id_user = mb.id_user
+              WHERE mb.id_mitra = ?',
             [$idMitra]
         );
     }

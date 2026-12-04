@@ -41,5 +41,7 @@ function getDatabaseConnection(): PDO
         PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
         // Line 42: Mematikan emulasi prepared statement agar keamanan anti-SQL Injection ditangani asli oleh MySQL.
         PDO::ATTR_EMULATE_PREPARES   => false,
+        // rowCount() mengembalikan jumlah baris yang cocok (bukan hanya yang berubah).
+        PDO::MYSQL_ATTR_FOUND_ROWS   => true,
     ]);
 }

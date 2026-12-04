@@ -63,27 +63,26 @@ function requireRole(array $allowedRoles): void
  */
 function setFlash(string $type, string $message): void
 {
-    // Line 65: Menyimpan tipe dan teks pesan ke key khusus $_SESSION['flash'].
-    $_SESSION['flash'] = [
-        'type'    => $type,
-        'message' => $message,
-    ];
+    // Line 65: Menyimpan tipe dan teks pesan ke key $_SESSION['_flash'] (selaras dengan BaseController).
+    $_SESSION['_flash'][$type] = $message;
 }
 
 /**
  * Mengambil sekaligus menghapus Flash Message dari session agar tidak muncul terus-menerus saat halaman di-refresh.
- * Dipanggil di: views/layouts/alert.php.
+ * Dipanggil di: views/layouts/alert.php atau BaseController::pullFlash().
  *
  * @return array|null Array berisi ['type', 'message'] atau null jika tidak ada pesan.
  */
 function getFlash(): ?array
 {
     // Line 80: Cek apakah ada pesan tersimpan di session.
-    if (isset($_SESSION['flash'])) {
-        // Line 82: Salin pesan ke variabel lokal.
-        $flash = $_SESSION['flash'];
-        // Line 84: Hapus pesan dari session agar hanya tampil sekali.
-        unset($_SESSION['flash']);
+    if (!empty($_SESSION['_flash']) && is_array($_SESSION['_flash'])) {
+        $type = array_key_first($_SESSION['_flash']);
+        $flash = [
+            'type'    => (string) $type,
+            'message' => (string) $_SESSION['_flash'][$type],
+        ];
+        unset($_SESSION['_flash']);
         return $flash;
     }
 

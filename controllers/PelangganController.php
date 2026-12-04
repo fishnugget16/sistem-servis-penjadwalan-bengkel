@@ -5,309 +5,218 @@
  * ====================================================================
  *  Model yang dipakai : PelangganModel, PesananModel
  *  Role yang boleh    : pelanggan
- *
- *  Method & route (ASUMSI):
- *   - dashboard()          GET  /pelanggan/dashboard
- *   - updateProfil()       POST /pelanggan/profil
- *   - formMotor($id=null)  GET  /pelanggan/motor/form        (tambah)
- *                          GET  /pelanggan/motor/edit/{id}   (ubah)
- *   - storeMotor()         POST /pelanggan/motor/store
- *   - updateMotor($id)     POST /pelanggan/motor/update/{id}
- *   - deleteMotor($id)     POST /pelanggan/motor/delete/{id}
- *
- *  Variabel ke View:
- *   - pelanggan/dashboard  : $profil, $motorList, $pesananList, $success, $error
- *   - pelanggan/form_motor : $motor (array|null), $mode ('tambah'|'ubah'), $error
- *
- *  Field form motor: plat_nomor, merk, tipe, tahun
- *  (ASUMSI nama kolom tabel MOTOR — cocokkan dengan tim DB).
  * ====================================================================
  */
 
-// Muat kelas induk.
 require_once __DIR__ . '/BaseController.php';
-// Muat model profil pelanggan + motor.
 require_once __DIR__ . '/../models/PelangganModel.php';
-// Muat model pesanan (dipakai untuk riwayat pesanan di dashboard).
 require_once __DIR__ . '/../models/PesananModel.php';
 
 class PelangganController extends BaseController
 {
-    // Penampung objek model.
-    private $pelangganModel;
-    private $pesananModel;
+    private PelangganModel $pelangganModel;
+    private PesananModel $pesananModel;
 
-    /**
-     * Constructor: jalan setiap kali controller ini dibuat.
-     */
-    public function __construct()
+    public function __construct(?PDO $pdo = null)
     {
-        // Pasang "satpam": hanya role pelanggan yang boleh lewat.
-        // ↳ requireRole : lihat BaseController.php line 256
+        parent::__construct($pdo);
         $this->requireRole(self::ROLE_PELANGGAN);
-        // Buat objek model.
-        $this->pelangganModel = new PelangganModel();
-        $this->pesananModel   = new PesananModel();
+        $this->pelangganModel = new PelangganModel($this->db);
+        $this->pesananModel   = new PesananModel($this->db);
     }
 
-    // ================================================================
-    //  DASHBOARD & PROFIL
-    // ================================================================
-
     /**
-     * dashboard(): halaman utama pelanggan (profil + daftar motor + riwayat pesanan).
+     * dashboard(): halaman utama pelanggan (ringkasan profil, motor, dan pesanan aktif).
      */
     public function dashboard(): void
     {
-        // Ambil ID pelanggan dari session (diisi saat login: AuthController.php line 70).
-        // ↳ currentProfilId : lihat BaseController.php line 230
-        $idPelanggan = $this->currentProfilId();
+        $idPelanggan = (int) $this->currentProfilId();
+        $profil      = $this->pelangganModel->findById($idPelanggan);
+        $motorList   = $this->pelangganModel->getMotorByPelanggan($idPelanggan);
+        $pesananList = $this->pesananModel->getRiwayatByPelanggan($idPelanggan);
 
-        // Kirim semua data yang dibutuhkan View. Query ada di model, bukan di sini.
-        // ↳ renderView : lihat BaseController.php line 98
+        $pesananAktifList = array_values(array_filter(
+            $pesananList,
+            static fn(array $p): bool => !in_array($p['status'] ?? '', ['selesai', 'dibatalkan'], true)
+        ));
+
         $this->renderView('pelanggan/dashboard', [
-            // Data profil: no_hp, alamat_utama, nama, email.  ↳ models/PelangganModel.php -> getProfil($idPelanggan)
-            'profil'      => $this->pelangganModel->getProfil($idPelanggan),
-            // Semua motor milik pelanggan ini.  ↳ models/PelangganModel.php -> getMotorByPelanggan($idPelanggan)
-            'motorList'   => $this->pelangganModel->getMotorByPelanggan($idPelanggan),
-            // Riwayat pesanan milik pelanggan ini (terbaru di atas).  ↳ models/PesananModel.php -> getByPelanggan($idPelanggan)
-            'pesananList' => $this->pesananModel->getByPelanggan($idPelanggan),
+            'pelanggan'        => $profil ?? [],
+            'profil'           => $profil ?? [],
+            'jumlahMotor'      => count($motorList),
+            'motorList'        => $motorList,
+            'pesananAktifList' => $pesananAktifList,
+            'pesananList'      => $pesananList,
         ]);
     }
 
     /**
-     * updateProfil(): ubah no_hp dan alamat_utama.
+     * profilMotor(): halaman edit profil pelanggan + kelola daftar motor.
+     */
+    public function profilMotor(): void
+    {
+        $idPelanggan = (int) $this->currentProfilId();
+        $editId      = $this->queryInt('edit');
+        $motorEdit   = null;
+
+        if ($editId > 0) {
+            $motorEdit = $this->pelangganModel->getMotorById($editId, $idPelanggan);
+            if ($motorEdit === null) {
+                $this->setFlash('error', 'Motor tidak ditemukan.');
+                $this->redirect('/pelanggan/profil');
+            }
+        }
+
+        $this->renderView('pelanggan/profil_motor', [
+            'profil'    => $this->pelangganModel->findById($idPelanggan) ?? [],
+            'motorList' => $this->pelangganModel->getMotorByPelanggan($idPelanggan),
+            'motorEdit' => $motorEdit ?? [],
+        ]);
+    }
+
+    /**
+     * updateProfil(): ubah no_hp dan alamat_utama pelanggan.
      */
     public function updateProfil(): void
     {
-        // Hanya POST; kalau bukan, balik ke dashboard.
-        // ↳ requirePost : lihat BaseController.php line 166
-        $this->requirePost('/pelanggan/dashboard');
+        $this->requirePost('/pelanggan/profil');
 
-        // Ambil isian form.
         $noHp   = $this->input('no_hp');
         $alamat = $this->input('alamat_utama');
 
-        // Validasi no HP: 8-15 karakter angka / tanda +.
-        if (!preg_match('/^[0-9+]{8,15}$/', $noHp)) {
-            // Simpan error ke flash lalu kembali ke dashboard (View menampilkan $error).
-            $this->setFlash('error', 'No HP harus 8-15 digit angka.');
-            $this->redirect('/pelanggan/dashboard');
-        }
-        // Validasi alamat wajib diisi.
         if ($alamat === '') {
             $this->setFlash('error', 'Alamat utama wajib diisi.');
-            $this->redirect('/pelanggan/dashboard');
+            $this->redirect('/pelanggan/profil');
         }
 
-        // Simpan perubahan lewat model. Return: true kalau berhasil.
-        // ↳ models/PelangganModel.php -> updateProfil($idPelanggan, ['no_hp'=>..., 'alamat_utama'=>...]) : bool
-        $this->pelangganModel->updateProfil($this->currentProfilId(), [
-            'no_hp'        => $noHp,
-            'alamat_utama' => $alamat,
-        ]);
-
-        // Beri tahu user dan kembali ke dashboard.
-        $this->setFlash('success', 'Profil berhasil diperbarui.');
-        $this->redirect('/pelanggan/dashboard');
-    }
-
-    // ================================================================
-    //  CRUD MOTOR
-    // ================================================================
-
-    /**
-     * formMotor(): menampilkan form tambah (tanpa $id) atau ubah (dengan $id) motor.
-     */
-    public function formMotor(?int $id = null): void
-    {
-        // Default: mode tambah, belum ada data motor.
-        $motor = null;
-        $mode  = 'tambah';
-
-        // Kalau ada $id berarti mode ubah.
-        if ($id !== null) {
-            // Ambil motor, TAPI hanya kalau milik pelanggan yang login (cegah akses motor orang lain).
-            // ↳ models/PelangganModel.php -> getMotorById($idMotor, $idPelanggan) : array|null
-            $motor = $this->pelangganModel->getMotorById($id, $this->currentProfilId());
-            // Kalau tidak ditemukan / bukan miliknya, tolak.
-            if (!$motor) {
-                $this->setFlash('error', 'Motor tidak ditemukan.');
-                $this->redirect('/pelanggan/dashboard');
-            }
-            // Ganti mode jadi ubah.
-            $mode = 'ubah';
+        try {
+            $this->pelangganModel->updateProfil((int) $this->currentProfilId(), $noHp, $alamat);
+            $this->setFlash('success', 'Profil berhasil diperbarui.');
+        } catch (InvalidArgumentException | RuntimeException $e) {
+            $this->setFlash('error', $e->getMessage());
+        } catch (PDOException $e) {
+            $this->setFlash('error', $this->dbErrorMessage($e, 'Gagal memperbarui profil.'));
         }
 
-        // Tampilkan form.
-        $this->renderView('pelanggan/form_motor', ['motor' => $motor, 'mode' => $mode]);
+        $this->redirect('/pelanggan/profil');
     }
 
     /**
-     * storeMotor(): menyimpan motor baru.
+     * storeMotor(): menyimpan unit motor baru (atau update jika id_motor terisi).
      */
     public function storeMotor(): void
     {
-        // Hanya POST.
-        $this->requirePost('/pelanggan/dashboard');
+        $this->requirePost('/pelanggan/profil');
 
-        // Baca & validasi input (method private di bagian bawah file ini).
-        // ↳ bacaInputMotor : lihat PelangganController.php line 280
-        [$data, $error] = $this->bacaInputMotor();
-
-        // Validasi UNIK plat nomor: cek ke database apakah plat sudah dipakai.
-        // ↳ models/PelangganModel.php -> platExists($plat, $kecualiIdMotor = null) : bool
-        if ($error === null && $this->pelangganModel->platExists($data['plat_nomor'])) {
-            $error = 'Plat nomor ' . $data['plat_nomor'] . ' sudah terdaftar.';
-        }
-
-        // Kalau ada error, tampilkan form lagi dengan isian yang tadi.
-        if ($error !== null) {
-            $this->renderView('pelanggan/form_motor', ['motor' => $data, 'mode' => 'tambah', 'error' => $error]);
+        $idMotor = $this->queryInt('id_motor');
+        if ($idMotor > 0) {
+            $this->updateMotor($idMotor);
             return;
         }
 
-        // Tambahkan pemilik motor = pelanggan yang login.
-        $data['id_pelanggan'] = $this->currentProfilId();
+        [$merkTipe, $platNomor, $error] = $this->bacaInputMotor();
+        if ($error !== null) {
+            $this->setFlash('error', $error);
+            $this->redirect('/pelanggan/profil');
+        }
 
         try {
-            // Simpan lewat model. Return: id_motor baru.
-            // ↳ models/PelangganModel.php -> createMotor($data) : int
-            $this->pelangganModel->createMotor($data);
+            $this->pelangganModel->addMotor((int) $this->currentProfilId(), $merkTipe, $platNomor);
+            $this->setFlash('success', 'Motor berhasil ditambahkan.');
+        } catch (InvalidArgumentException | RuntimeException $e) {
+            $this->setFlash('error', $e->getMessage());
         } catch (PDOException $e) {
-            // Pengaman kedua: kalau dua orang submit plat sama bersamaan, UNIQUE di database yang menolak.
-            // ↳ dbErrorMessage : lihat BaseController.php line 343
-            $this->renderView('pelanggan/form_motor', [
-                'motor' => $data,
-                'mode'  => 'tambah',
-                'error' => $this->dbErrorMessage($e, 'Gagal menyimpan motor.'),
-            ]);
-            return;
+            $this->setFlash('error', $this->dbErrorMessage($e, 'Gagal menyimpan motor.'));
         }
 
-        // Berhasil.
-        $this->setFlash('success', 'Motor berhasil ditambahkan.');
-        $this->redirect('/pelanggan/dashboard');
+        $this->redirect('/pelanggan/profil');
     }
 
     /**
-     * updateMotor(): menyimpan perubahan motor.
+     * updateMotor(): menyimpan perubahan unit motor milik pelanggan.
      */
-    public function updateMotor(int $id): void
+    public function updateMotor(?int $id = null): void
     {
-        // Hanya POST.
-        $this->requirePost('/pelanggan/dashboard');
-        // Pastikan motor ini memang milik pelanggan yang login.
-        $idPelanggan = $this->currentProfilId();
-        if (!$this->pelangganModel->getMotorById($id, $idPelanggan)) {
+        $this->requirePost('/pelanggan/profil');
+
+        $idMotor     = $id ?? $this->queryInt('id_motor');
+        $idPelanggan = (int) $this->currentProfilId();
+
+        if ($idMotor <= 0 || !$this->pelangganModel->getMotorById($idMotor, $idPelanggan)) {
             $this->setFlash('error', 'Motor tidak ditemukan.');
-            $this->redirect('/pelanggan/dashboard');
+            $this->redirect('/pelanggan/profil');
         }
 
-        // Baca & validasi input.
-        [$data, $error] = $this->bacaInputMotor();
-
-        // Cek plat unik, tapi ABAIKAN motor ini sendiri (argumen kedua) supaya plat lama tidak dianggap kembar.
-        if ($error === null && $this->pelangganModel->platExists($data['plat_nomor'], $id)) {
-            $error = 'Plat nomor ' . $data['plat_nomor'] . ' sudah dipakai motor lain.';
-        }
-
-        // Ada error -> tampilkan form ubah lagi. id_motor disertakan supaya form tahu motor mana.
+        [$merkTipe, $platNomor, $error] = $this->bacaInputMotor();
         if ($error !== null) {
-            $data['id_motor'] = $id;
-            $this->renderView('pelanggan/form_motor', ['motor' => $data, 'mode' => 'ubah', 'error' => $error]);
-            return;
+            $this->setFlash('error', $error);
+            $this->redirect('/pelanggan/profil?edit=' . $idMotor);
         }
 
         try {
-            // Simpan perubahan. Return: bool.
-            // ↳ models/PelangganModel.php -> updateMotor($idMotor, $idPelanggan, $data) : bool
-            $this->pelangganModel->updateMotor($id, $idPelanggan, $data);
+            $this->pelangganModel->updateMotor($idMotor, $idPelanggan, $merkTipe, $platNomor);
+            $this->setFlash('success', 'Data motor berhasil diperbarui.');
+        } catch (InvalidArgumentException | RuntimeException $e) {
+            $this->setFlash('error', $e->getMessage());
         } catch (PDOException $e) {
-            $data['id_motor'] = $id;
-            $this->renderView('pelanggan/form_motor', [
-                'motor' => $data,
-                'mode'  => 'ubah',
-                'error' => $this->dbErrorMessage($e, 'Gagal memperbarui motor.'),
-            ]);
-            return;
+            $this->setFlash('error', $this->dbErrorMessage($e, 'Gagal memperbarui motor.'));
         }
 
-        $this->setFlash('success', 'Data motor berhasil diperbarui.');
-        $this->redirect('/pelanggan/dashboard');
+        $this->redirect('/pelanggan/profil');
     }
 
     /**
-     * deleteMotor(): menghapus motor.
-     * Kalau motor sudah pernah dipakai di pesanan, database menolak (foreign key) -> pesan ramah.
+     * deleteMotor(): menghapus unit motor milik pelanggan.
      */
-    public function deleteMotor(int $id): void
+    public function deleteMotor(?int $id = null): void
     {
-        // Hanya POST (hapus tidak boleh lewat link biasa).
-        $this->requirePost('/pelanggan/dashboard');
-        $idPelanggan = $this->currentProfilId();
+        $this->requirePost('/pelanggan/profil');
 
-        // Pastikan milik sendiri.
-        if (!$this->pelangganModel->getMotorById($id, $idPelanggan)) {
+        $idMotor     = $id ?? $this->queryInt('id_motor');
+        $idPelanggan = (int) $this->currentProfilId();
+
+        if ($idMotor <= 0 || !$this->pelangganModel->getMotorById($idMotor, $idPelanggan)) {
             $this->setFlash('error', 'Motor tidak ditemukan.');
-            $this->redirect('/pelanggan/dashboard');
+            $this->redirect('/pelanggan/profil');
         }
 
         try {
-            // ↳ models/PelangganModel.php -> deleteMotor($idMotor, $idPelanggan) : bool
-            $this->pelangganModel->deleteMotor($id, $idPelanggan);
+            $this->pelangganModel->deleteMotor($idMotor, $idPelanggan);
             $this->setFlash('success', 'Motor berhasil dihapus.');
+        } catch (RuntimeException $e) {
+            $this->setFlash('error', $e->getMessage());
         } catch (PDOException $e) {
-            // Biasanya karena motor masih tercatat di tabel PESANAN (kode 1451).
             $this->setFlash('error', $this->dbErrorMessage($e, 'Gagal menghapus motor.'));
         }
 
-        $this->redirect('/pelanggan/dashboard');
+        $this->redirect('/pelanggan/profil');
     }
 
-    // ================================================================
-    //  HELPER PRIVATE
-    // ================================================================
-
     /**
-     * bacaInputMotor(): membaca + membersihkan + memvalidasi isian form motor.
-     * Dipakai oleh storeMotor (line 149) dan updateMotor (line 196).
+     * bacaInputMotor(): membaca field merk_tipe dan plat_nomor (sesuai kolom DB MOTOR).
      *
-     * Return: array 2 elemen [$data, $error]
-     *   $data  = data bersih siap disimpan
-     *   $error = string pesan error, atau null kalau valid
+     * @return array{0: string, 1: string, 2: ?string}
      */
     private function bacaInputMotor(): array
     {
-        // Ambil plat, ubah ke HURUF BESAR, lalu buang SEMUA spasi.
-        // Alasannya: "b 1234 abc" dan "B1234ABC" harus dianggap plat yang sama saat cek unik.
-        $plat = preg_replace('/\s+/', '', strtoupper($this->input('plat_nomor')));
-        // Ambil merk, tipe, tahun.
-        $merk  = $this->input('merk');
-        $tipe  = $this->input('tipe');
-        $tahun = (int)$this->input('tahun');
-
-        // Susun data (dikembalikan ke form juga kalau terjadi error).
-        $data = ['plat_nomor' => $plat, 'merk' => $merk, 'tipe' => $tipe, 'tahun' => $tahun];
-
-        // Format plat Indonesia: 1-2 huruf, 1-4 angka, 0-3 huruf (contoh B1234ABC, AB123C).
-        if (!preg_match('/^[A-Z]{1,2}[0-9]{1,4}[A-Z]{0,3}$/', $plat)) {
-            return [$data, 'Format plat nomor tidak valid (contoh: B 1234 ABC).'];
-        }
-        // Merk wajib diisi.
-        if ($merk === '') {
-            return [$data, 'Merk motor wajib diisi.'];
-        }
-        // Tipe wajib diisi.
-        if ($tipe === '') {
-            return [$data, 'Tipe motor wajib diisi.'];
-        }
-        // Tahun masuk akal: 1980 sampai tahun depan.
-        if ($tahun < 1980 || $tahun > ((int)date('Y') + 1)) {
-            return [$data, 'Tahun motor tidak valid.'];
+        $merkTipe = $this->input('merk_tipe');
+        if ($merkTipe === '') {
+            $merk     = $this->input('merk');
+            $tipe     = $this->input('tipe');
+            $merkTipe = trim($merk . ' ' . $tipe);
         }
 
-        // Semua valid -> error = null.
-        return [$data, null];
+        $platRaw   = $this->input('plat_nomor');
+        $platNomor = strtoupper(preg_replace('/\s+/', ' ', $platRaw));
+        $platCompact = str_replace(' ', '', $platNomor);
+
+        if ($merkTipe === '') {
+            return [$merkTipe, $platNomor, 'Merk & tipe motor wajib diisi.'];
+        }
+        if (!preg_match('/^[A-Z]{1,2}[0-9]{1,4}[A-Z]{0,3}$/', $platCompact)) {
+            return [$merkTipe, $platNomor, 'Format plat nomor tidak valid (contoh: B 1234 ABC).'];
+        }
+
+        return [$merkTipe, $platNomor, null];
     }
 }

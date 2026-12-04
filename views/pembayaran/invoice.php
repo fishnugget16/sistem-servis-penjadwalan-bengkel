@@ -1,8 +1,7 @@
 <?php
 /**
  * Bukti pembayaran lunas.
- * Variabel controller: $invoice dengan kode_pesanan, metode_pembayaran,
- * total_bayar, dan waktu_bayar. Controller memastikan invoice telah lunas.
+ * Variabel controller: $pesanan, $invoice.
  */
 $pageTitle = 'Invoice Pembayaran';
 require __DIR__ . '/../layouts/header.php';
@@ -16,12 +15,15 @@ require __DIR__ . '/../layouts/navbar.php';
             <h1 class="h3">Bukti pembayaran</h1>
             <p class="text-success fw-bold">LUNAS</p>
             <dl class="row">
-                <dt class="col-sm-4">Kode pesanan</dt><dd class="col-sm-8"><?= htmlspecialchars((string) ($invoice['kode_pesanan'] ?? ''), ENT_QUOTES, 'UTF-8') ?></dd>
-                <dt class="col-sm-4">Metode pembayaran</dt><dd class="col-sm-8"><?= htmlspecialchars((string) ($invoice['metode_pembayaran'] ?? ''), ENT_QUOTES, 'UTF-8') ?></dd>
-                <dt class="col-sm-4">Total dibayar</dt><dd class="col-sm-8"><?= htmlspecialchars((string) ($invoice['total_bayar'] ?? ''), ENT_QUOTES, 'UTF-8') ?></dd>
+                <dt class="col-sm-4">No. pesanan</dt><dd class="col-sm-8">#<?= (int) ($invoice['id_pesanan'] ?? $pesanan['id_pesanan'] ?? 0) ?></dd>
+                <dt class="col-sm-4">Metode pembayaran</dt><dd class="col-sm-8"><?= htmlspecialchars((string) ($invoice['metode'] ?? ''), ENT_QUOTES, 'UTF-8') ?></dd>
+                <dt class="col-sm-4">Total dibayar</dt><dd class="col-sm-8"><?= formatRupiah($invoice['total'] ?? 0) ?></dd>
                 <dt class="col-sm-4">Waktu bayar</dt><dd class="col-sm-8"><?= htmlspecialchars((string) ($invoice['waktu_bayar'] ?? ''), ENT_QUOTES, 'UTF-8') ?></dd>
             </dl>
-            <button class="btn btn-outline-secondary align-self-start" type="button" onclick="window.print()">Cetak invoice</button>
+            <div class="d-flex gap-2">
+                <button class="btn btn-outline-secondary" type="button" onclick="window.print()">Cetak invoice</button>
+                <a class="btn btn-outline-primary" href="<?= BASE_URL ?>/pesanan/detail?id=<?= (int) ($invoice['id_pesanan'] ?? $pesanan['id_pesanan'] ?? 0) ?>">Kembali ke Detail</a>
+            </div>
         </section>
     </main>
 </div></div>

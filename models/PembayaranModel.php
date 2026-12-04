@@ -32,6 +32,17 @@ class PembayaranModel extends BaseModel
         'dibatalkan',
     ];
 
+    /** Kategori transaksi pada view v_ringkasan_pesanan, plus alias slug form. */
+    private const KATEGORI_VIEW_MAP = [
+        'jasa'                 => 'Hanya Jasa',
+        'jasa_sparepart'       => 'Jasa + Sparepart',
+        'sparepart'            => 'Hanya Sparepart',
+        'Hanya Jasa'           => 'Hanya Jasa',
+        'Jasa + Sparepart'     => 'Jasa + Sparepart',
+        'Hanya Sparepart'      => 'Hanya Sparepart',
+        'Draft / Belum Ada Item' => 'Draft / Belum Ada Item',
+    ];
+
     /**
      * Buat catatan tagihan dengan nominal yang selalu dibaca dari PESANAN.
      *
@@ -130,6 +141,85 @@ class PembayaranModel extends BaseModel
     }
 
     /**
+     * Proses pembayaran pelanggan dalam satu operasi atomik: membuat catatan lunas
+     * jika belum ada, atau memperbarui tagihan yang belum lunas / gagal menjadi lunas.
+     * Nominal selalu diambil dari PESANAN.estimasi_biaya.
+     *
+     * @throws InvalidArgumentException bila metode tidak valid.
+     * @throws RuntimeException bila pesanan tidak ada atau sudah lunas/refund.
+     */
+    public function prosesPelunasan(int $idPesanan, string $metodeMasuk): bool
+    {
+        $metode = $this->normalizeMetode($metodeMasuk);
+
+        try {
+            $this->beginTransaction();
+
+            $pesanan = $this->fetchOne(
+                'SELECT id_pesanan, estimasi_biaya FROM PESANAN WHERE id_pesanan = ? FOR UPDATE',
+                [$idPesanan]
+            );
+            if ($pesanan === null) {
+                throw new RuntimeException('Pesanan tidak ditemukan.');
+            }
+            if ((float) $pesanan['estimasi_biaya'] <= 0) {
+                throw new RuntimeException('Tagihan belum tersedia untuk pesanan ini.');
+            }
+
+            $existing = $this->fetchOne(
+                'SELECT id_bayar, status FROM PEMBAYARAN WHERE id_pesanan = ? FOR UPDATE',
+                [$idPesanan]
+            );
+
+            if ($existing === null) {
+                $this->execute(
+                    "INSERT INTO PEMBAYARAN (id_pesanan, metode, total, status, waktu_bayar)
+                     VALUES (?, ?, ?, 'lunas', CURRENT_TIMESTAMP)",
+                    [$idPesanan, $metode, $pesanan['estimasi_biaya']]
+                );
+            } elseif (in_array($existing['status'], ['belum_bayar', 'menunggu_verifikasi', 'gagal'], true)) {
+                $this->execute(
+                    "UPDATE PEMBAYARAN
+                        SET metode = ?, total = ?, status = 'lunas', waktu_bayar = CURRENT_TIMESTAMP
+                      WHERE id_bayar = ?",
+                    [$metode, $pesanan['estimasi_biaya'], (int) $existing['id_bayar']]
+                );
+            } else {
+                throw new RuntimeException('Pesanan ini sudah lunas atau sedang dalam proses refund.');
+            }
+
+            $this->commit();
+            return true;
+        } catch (Throwable $e) {
+            $this->rollBack();
+            throw $e;
+        }
+    }
+
+    /**
+     * Ringkasan angka metrik untuk dashboard admin.
+     *
+     * @return array<string, int|float>
+     */
+    public function getAdminDashboardMetrik(): array
+    {
+        $row = $this->fetchOne(
+            "SELECT
+                (SELECT COUNT(*) FROM USERS) AS total_akun,
+                (SELECT COUNT(*) FROM MITRA_BENGKEL WHERE status_aktif = 'aktif') AS mitra_aktif,
+                (SELECT COUNT(*) FROM PESANAN) AS total_pesanan,
+                (SELECT COUNT(*) FROM PEMBAYARAN WHERE status = 'lunas') AS transaksi_lunas"
+        );
+
+        return [
+            'Total Akun'      => (int) ($row['total_akun'] ?? 0),
+            'Mitra Aktif'     => (int) ($row['mitra_aktif'] ?? 0),
+            'Total Pesanan'   => (int) ($row['total_pesanan'] ?? 0),
+            'Transaksi Lunas' => (int) ($row['transaksi_lunas'] ?? 0),
+        ];
+    }
+
+    /**
      * Ambil catatan pembayaran milik sebuah pesanan.
      *
      * @return array<string, mixed>|null
@@ -187,6 +277,19 @@ class PembayaranModel extends BaseModel
             }
             $conditions[] = 'status_pesanan = ?';
             $params[] = $status;
+        }
+
+        $kategori = $filter['kategori_transaksi'] ?? '';
+        if (!is_string($kategori)) {
+            throw new InvalidArgumentException('Kategori transaksi untuk laporan harus berupa teks.');
+        }
+        $kategori = trim($kategori);
+        if ($kategori !== '') {
+            if (!isset(self::KATEGORI_VIEW_MAP[$kategori])) {
+                throw new InvalidArgumentException('Kategori transaksi untuk laporan tidak valid.');
+            }
+            $conditions[] = 'kategori_transaksi = ?';
+            $params[] = self::KATEGORI_VIEW_MAP[$kategori];
         }
 
         $sql = 'SELECT *

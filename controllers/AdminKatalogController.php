@@ -1,402 +1,325 @@
 <?php
 /**
  * ====================================================================
- *  AdminKatalogController.php  —  VERIFIKASI MITRA & MASTER KATALOG
+ *  AdminKatalogController.php  —  DASHBOARD, MITRA, LAYANAN & SPAREPART
  * ====================================================================
- *  Model yang dipakai : MitraMekanikModel, KatalogModel
+ *  Model yang dipakai : MitraMekanikModel, KatalogModel, PembayaranModel
  *  Role yang boleh    : admin
- *
- *  Method & route (ASUMSI):
- *   - index()                  GET  /admin/katalog
- *   - verifikasiMitra($id)     POST /admin/mitra/verifikasi/{id}
- *   - suspendMitra($id)        POST /admin/mitra/suspend/{id}
- *   - formLayanan($id=null)    GET  /admin/layanan/form  atau /admin/layanan/edit/{id}
- *   - storeLayanan()           POST /admin/layanan/store
- *   - updateLayanan($id)       POST /admin/layanan/update/{id}
- *   - deleteLayanan($id)       POST /admin/layanan/delete/{id}
- *   - formSparepart($id=null)  GET  /admin/sparepart/form atau /admin/sparepart/edit/{id}
- *   - storeSparepart()         POST /admin/sparepart/store
- *   - updateSparepart($id)     POST /admin/sparepart/update/{id}
- *   - deleteSparepart($id)     POST /admin/sparepart/delete/{id}
- *   - restockSparepart($id)    POST /admin/sparepart/restock/{id}
- *
- *  Variabel ke View:
- *   - admin/katalog       : $mitraList, $layananList, $sparepartList, $success, $error
- *   - admin/form_layanan  : $layanan (array|null), $mode, $error
- *   - admin/form_sparepart: $sparepart (array|null), $mode, $error
- *
- *  Field form:
- *   - layanan   : nama_layanan, harga, deskripsi
- *   - sparepart : nama_sparepart, harga_satuan, stok (hanya saat tambah)
- *   - restock   : jumlah_tambah
- *  (ASUMSI nama kolom — cocokkan dengan tim DB.)
- *
- *  Catatan: stok sparepart TIDAK diubah lewat form ubah biasa; satu-satunya
- *  jalan menambah stok adalah restockSparepart(), supaya tidak bentrok dengan
- *  pengurangan stok otomatis oleh Trigger saat ada pesanan.
  * ====================================================================
  */
 
-// Muat kelas induk.
 require_once __DIR__ . '/BaseController.php';
-// Muat model.
 require_once __DIR__ . '/../models/MitraMekanikModel.php';
 require_once __DIR__ . '/../models/KatalogModel.php';
+require_once __DIR__ . '/../models/PembayaranModel.php';
 
 class AdminKatalogController extends BaseController
 {
-    // Penampung objek model.
-    private $mitraMekanikModel;
-    private $katalogModel;
+    private MitraMekanikModel $mitraMekanikModel;
+    private KatalogModel $katalogModel;
+    private PembayaranModel $pembayaranModel;
 
-    /**
-     * Constructor: hanya admin.
-     */
-    public function __construct()
+    public function __construct(?PDO $pdo = null)
     {
-        // ↳ requireRole : lihat BaseController.php line 256
+        parent::__construct($pdo);
         $this->requireRole(self::ROLE_ADMIN);
-        $this->mitraMekanikModel = new MitraMekanikModel();
-        $this->katalogModel      = new KatalogModel();
+        $this->mitraMekanikModel = new MitraMekanikModel($this->db);
+        $this->katalogModel      = new KatalogModel($this->db);
+        $this->pembayaranModel   = new PembayaranModel($this->db);
     }
 
     /**
-     * index(): halaman utama admin (daftar mitra, layanan, sparepart).
+     * dashboard(): halaman ringkasan metrik admin.
      */
-    public function index(): void
+    public function dashboard(): void
     {
-        // ↳ renderView : lihat BaseController.php line 98
-        $this->renderView('admin/katalog', [
-            // Semua mitra beserta status verifikasinya.  ↳ models/MitraMekanikModel.php -> getAllMitra()
-            'mitraList'     => $this->mitraMekanikModel->getAllMitra(),
-            // Semua layanan (aktif & nonaktif).          ↳ models/KatalogModel.php -> getAllLayanan()
-            'layananList'   => $this->katalogModel->getAllLayanan(),
-            // Semua sparepart beserta stok.              ↳ models/KatalogModel.php -> getAllSparepart()
-            'sparepartList' => $this->katalogModel->getAllSparepart(),
+        $this->renderView('admin/dashboard', [
+            'metrik' => $this->pembayaranModel->getAdminDashboardMetrik(),
         ]);
     }
 
     // ================================================================
-    //  VERIFIKASI / SUSPEND MITRA
+    //  KELOLA MITRA
     // ================================================================
 
-    /**
-     * verifikasiMitra(): menyetujui mitra (boleh menerima order).
-     * Efeknya dicek di MitraController.php line 82 (terimaOrder).
-     */
-    public function verifikasiMitra(int $idMitra): void
+    public function kelolaMitra(): void
     {
-        // Pakai helper private agar kode verifikasi & suspend tidak diulang.
-        // ↳ ubahStatusMitra : lihat AdminKatalogController.php line 328
-        $this->ubahStatusMitra($idMitra, self::MITRA_TERVERIFIKASI, 'Mitra berhasil diverifikasi.');
+        $this->renderView('admin/kelola_mitra', [
+            'mitraList' => $this->mitraMekanikModel->getAllMitra(),
+        ]);
     }
 
-    /**
-     * suspendMitra(): menonaktifkan mitra (tidak bisa menerima order baru).
-     */
-    public function suspendMitra(int $idMitra): void
+    public function updateStatusMitra(): void
     {
-        $this->ubahStatusMitra($idMitra, self::MITRA_SUSPEND, 'Mitra berhasil disuspend.');
+        $this->requirePost('/admin/mitra');
+
+        $idMitra = $this->queryInt('id_mitra');
+        $aksi    = $this->input('status_baru');
+        if ($aksi === '') {
+            $aksi = $this->input('aksi');
+        }
+
+        $statusMap = [
+            'verifikasi' => self::MITRA_AKTIF,
+            'aktif'      => self::MITRA_AKTIF,
+            'nonaktif'   => self::MITRA_NONAKTIF,
+            'suspend'    => self::MITRA_SUSPEND,
+            'suspended'  => self::MITRA_SUSPEND,
+        ];
+        $statusBaru = $statusMap[$aksi] ?? $aksi;
+
+        if ($idMitra <= 0 || !$this->mitraMekanikModel->getMitraById($idMitra)) {
+            $this->setFlash('error', 'Mitra tidak ditemukan.');
+            $this->redirect('/admin/mitra');
+        }
+
+        try {
+            $this->mitraMekanikModel->updateStatusMitra($idMitra, $statusBaru);
+            $this->setFlash('success', 'Status mitra berhasil diubah menjadi ' . $statusBaru . '.');
+        } catch (InvalidArgumentException $e) {
+            $this->setFlash('error', $e->getMessage());
+        } catch (PDOException $e) {
+            $this->setFlash('error', $this->dbErrorMessage($e, 'Gagal mengubah status mitra.'));
+        }
+
+        $this->redirect('/admin/mitra');
     }
 
     // ================================================================
     //  CRUD MASTER LAYANAN
     // ================================================================
 
-    /**
-     * formLayanan(): form tambah (tanpa $id) / ubah (dengan $id) layanan.
-     */
-    public function formLayanan(?int $id = null): void
+    public function kelolaLayanan(): void
     {
-        // Default mode tambah.
-        $layanan = null;
-        $mode = 'tambah';
-        // Kalau ada $id, mode ubah: ambil datanya.
-        if ($id !== null) {
-            // ↳ models/KatalogModel.php -> getLayananById($id) : array|null
-            $layanan = $this->katalogModel->getLayananById($id);
-            if (!$layanan) {
-                $this->setFlash('error', 'Layanan tidak ditemukan.');
-                $this->redirect('/admin/katalog');
-            }
-            $mode = 'ubah';
+        $editId      = $this->queryInt('edit');
+        $layananEdit = $editId > 0 ? $this->katalogModel->getLayananById($editId) : null;
+
+        if ($editId > 0 && $layananEdit === null) {
+            $this->setFlash('error', 'Layanan tidak ditemukan.');
+            $this->redirect('/admin/layanan');
         }
-        $this->renderView('admin/form_layanan', ['layanan' => $layanan, 'mode' => $mode]);
+
+        $this->renderView('admin/kelola_layanan', [
+            'layananList' => $this->katalogModel->getAllLayanan(),
+            'layananEdit' => $layananEdit ?? [],
+        ]);
     }
 
-    /**
-     * storeLayanan(): menambah layanan baru.
-     */
     public function storeLayanan(): void
     {
-        // ↳ requirePost : lihat BaseController.php line 166
-        $this->requirePost('/admin/katalog');
-        // Baca & validasi (helper private).
-        // ↳ bacaInputLayanan : lihat AdminKatalogController.php line 353
-        [$data, $error] = $this->bacaInputLayanan();
-        // Error -> tampilkan form lagi.
-        if ($error !== null) {
-            $this->renderView('admin/form_layanan', ['layanan' => $data, 'mode' => 'tambah', 'error' => $error]);
+        $this->requirePost('/admin/layanan');
+
+        $idLayanan = $this->queryInt('id_layanan');
+        if ($idLayanan > 0) {
+            $this->updateLayanan($idLayanan);
             return;
         }
+
+        $data = $this->bacaInputLayanan();
+
         try {
-            // ↳ models/KatalogModel.php -> createLayanan($data) : int (id baru)
             $this->katalogModel->createLayanan($data);
+            $this->setFlash('success', 'Layanan berhasil ditambahkan.');
+        } catch (InvalidArgumentException $e) {
+            $this->setFlash('error', $e->getMessage());
         } catch (PDOException $e) {
-            // ↳ dbErrorMessage : lihat BaseController.php line 343
-            $this->renderView('admin/form_layanan', [
-                'layanan' => $data, 'mode' => 'tambah',
-                'error'   => $this->dbErrorMessage($e, 'Gagal menyimpan layanan.'),
-            ]);
-            return;
+            $this->setFlash('error', $this->dbErrorMessage($e, 'Gagal menyimpan layanan.'));
         }
-        $this->setFlash('success', 'Layanan berhasil ditambahkan.');
-        $this->redirect('/admin/katalog');
+
+        $this->redirect('/admin/layanan');
     }
 
-    /**
-     * updateLayanan(): menyimpan perubahan layanan.
-     */
-    public function updateLayanan(int $id): void
+    public function updateLayanan(?int $id = null): void
     {
-        $this->requirePost('/admin/katalog');
-        [$data, $error] = $this->bacaInputLayanan();
-        // Sertakan id supaya form ubah tahu data mana yang sedang diedit.
-        $data['id_layanan'] = $id;
-        if ($error !== null) {
-            $this->renderView('admin/form_layanan', ['layanan' => $data, 'mode' => 'ubah', 'error' => $error]);
-            return;
-        }
+        $this->requirePost('/admin/layanan');
+
+        $id   = $id ?? $this->queryInt('id_layanan');
+        $data = $this->bacaInputLayanan();
+
         try {
-            // ↳ models/KatalogModel.php -> updateLayanan($id, $data) : bool
-            $this->katalogModel->updateLayanan($id, $data);
+            $updated = $this->katalogModel->updateLayanan($id, $data);
+            if ($updated) {
+                $this->setFlash('success', 'Layanan berhasil diperbarui.');
+            } else {
+                $this->setFlash('error', 'Layanan tidak ditemukan.');
+            }
+        } catch (InvalidArgumentException $e) {
+            $this->setFlash('error', $e->getMessage());
         } catch (PDOException $e) {
-            $this->renderView('admin/form_layanan', [
-                'layanan' => $data, 'mode' => 'ubah',
-                'error'   => $this->dbErrorMessage($e, 'Gagal memperbarui layanan.'),
-            ]);
-            return;
+            $this->setFlash('error', $this->dbErrorMessage($e, 'Gagal memperbarui layanan.'));
         }
-        $this->setFlash('success', 'Layanan berhasil diperbarui.');
-        $this->redirect('/admin/katalog');
+
+        $this->redirect('/admin/layanan');
     }
 
-    /**
-     * deleteLayanan(): menghapus layanan. Kalau sudah pernah dipakai pesanan,
-     * database menolak -> pesan ramah (hasil dbErrorMessage kode 1451).
-     */
-    public function deleteLayanan(int $id): void
+    public function deleteLayanan(?int $id = null): void
     {
-        $this->requirePost('/admin/katalog');
+        $this->requirePost('/admin/layanan');
+        $id = $id ?? $this->queryInt('id_layanan');
+
         try {
-            // ↳ models/KatalogModel.php -> deleteLayanan($id) : bool
-            $this->katalogModel->deleteLayanan($id);
-            $this->setFlash('success', 'Layanan berhasil dihapus.');
+            if ($this->katalogModel->deleteLayanan($id)) {
+                $this->setFlash('success', 'Layanan berhasil dihapus.');
+            } else {
+                $this->setFlash('error', 'Layanan tidak ditemukan.');
+            }
         } catch (PDOException $e) {
             $this->setFlash('error', $this->dbErrorMessage($e, 'Gagal menghapus layanan.'));
         }
-        $this->redirect('/admin/katalog');
+
+        $this->redirect('/admin/layanan');
     }
 
     // ================================================================
     //  CRUD MASTER SPAREPART + RESTOCK
     // ================================================================
 
-    /**
-     * formSparepart(): form tambah / ubah sparepart.
-     */
-    public function formSparepart(?int $id = null): void
+    public function kelolaSparepart(): void
     {
-        $sparepart = null;
-        $mode = 'tambah';
-        if ($id !== null) {
-            // ↳ models/KatalogModel.php -> getSparepartById($id) : array|null
-            $sparepart = $this->katalogModel->getSparepartById($id);
-            if (!$sparepart) {
-                $this->setFlash('error', 'Sparepart tidak ditemukan.');
-                $this->redirect('/admin/katalog');
-            }
-            $mode = 'ubah';
+        $editId        = $this->queryInt('edit');
+        $sparepartEdit = $editId > 0 ? $this->katalogModel->getSparepartById($editId) : null;
+
+        if ($editId > 0 && $sparepartEdit === null) {
+            $this->setFlash('error', 'Sparepart tidak ditemukan.');
+            $this->redirect('/admin/sparepart');
         }
-        $this->renderView('admin/form_sparepart', ['sparepart' => $sparepart, 'mode' => $mode]);
+
+        $this->renderView('admin/kelola_sparepart', [
+            'sparepartList' => $this->katalogModel->getAllSparepart(),
+            'sparepartEdit' => $sparepartEdit ?? [],
+        ]);
     }
 
-    /**
-     * storeSparepart(): menambah sparepart baru (termasuk stok awal).
-     */
     public function storeSparepart(): void
     {
-        $this->requirePost('/admin/katalog');
-        // Parameter true = mode tambah -> field stok ikut dibaca & divalidasi.
-        // ↳ bacaInputSparepart : lihat AdminKatalogController.php line 378
-        [$data, $error] = $this->bacaInputSparepart(true);
-        if ($error !== null) {
-            $this->renderView('admin/form_sparepart', ['sparepart' => $data, 'mode' => 'tambah', 'error' => $error]);
+        $this->requirePost('/admin/sparepart');
+
+        $idSparepart = $this->queryInt('id_sparepart');
+        if ($idSparepart > 0) {
+            $this->updateSparepart($idSparepart);
             return;
         }
+
+        $data = $this->bacaInputSparepart(true);
+
         try {
-            // ↳ models/KatalogModel.php -> createSparepart($data) : int
             $this->katalogModel->createSparepart($data);
+            $this->setFlash('success', 'Sparepart berhasil ditambahkan.');
+        } catch (InvalidArgumentException $e) {
+            $this->setFlash('error', $e->getMessage());
         } catch (PDOException $e) {
-            $this->renderView('admin/form_sparepart', [
-                'sparepart' => $data, 'mode' => 'tambah',
-                'error'     => $this->dbErrorMessage($e, 'Gagal menyimpan sparepart.'),
-            ]);
-            return;
+            $this->setFlash('error', $this->dbErrorMessage($e, 'Gagal menyimpan sparepart.'));
         }
-        $this->setFlash('success', 'Sparepart berhasil ditambahkan.');
-        $this->redirect('/admin/katalog');
+
+        $this->redirect('/admin/sparepart');
     }
 
-    /**
-     * updateSparepart(): ubah nama & harga sparepart (stok TIDAK ikut diubah di sini).
-     */
-    public function updateSparepart(int $id): void
+    public function updateSparepart(?int $id = null): void
     {
-        $this->requirePost('/admin/katalog');
-        // Parameter false = mode ubah -> field stok diabaikan.
-        [$data, $error] = $this->bacaInputSparepart(false);
-        $data['id_sparepart'] = $id;
-        if ($error !== null) {
-            $this->renderView('admin/form_sparepart', ['sparepart' => $data, 'mode' => 'ubah', 'error' => $error]);
-            return;
-        }
+        $this->requirePost('/admin/sparepart');
+
+        $id   = $id ?? $this->queryInt('id_sparepart');
+        $data = $this->bacaInputSparepart(false);
+
         try {
-            // ↳ models/KatalogModel.php -> updateSparepart($id, $data) : bool
-            $this->katalogModel->updateSparepart($id, $data);
+            if ($this->katalogModel->updateSparepart($id, $data)) {
+                $this->setFlash('success', 'Sparepart berhasil diperbarui.');
+            } else {
+                $this->setFlash('error', 'Sparepart tidak ditemukan.');
+            }
+        } catch (InvalidArgumentException $e) {
+            $this->setFlash('error', $e->getMessage());
         } catch (PDOException $e) {
-            $this->renderView('admin/form_sparepart', [
-                'sparepart' => $data, 'mode' => 'ubah',
-                'error'     => $this->dbErrorMessage($e, 'Gagal memperbarui sparepart.'),
-            ]);
-            return;
+            $this->setFlash('error', $this->dbErrorMessage($e, 'Gagal memperbarui sparepart.'));
         }
-        $this->setFlash('success', 'Sparepart berhasil diperbarui.');
-        $this->redirect('/admin/katalog');
+
+        $this->redirect('/admin/sparepart');
     }
 
-    /**
-     * deleteSparepart(): hapus sparepart (ditolak database kalau sudah pernah dipesan).
-     */
-    public function deleteSparepart(int $id): void
+    public function deleteSparepart(?int $id = null): void
     {
-        $this->requirePost('/admin/katalog');
+        $this->requirePost('/admin/sparepart');
+        $id = $id ?? $this->queryInt('id_sparepart');
+
         try {
-            // ↳ models/KatalogModel.php -> deleteSparepart($id) : bool
-            $this->katalogModel->deleteSparepart($id);
-            $this->setFlash('success', 'Sparepart berhasil dihapus.');
+            if ($this->katalogModel->deleteSparepart($id)) {
+                $this->setFlash('success', 'Sparepart berhasil dihapus.');
+            } else {
+                $this->setFlash('error', 'Sparepart tidak ditemukan.');
+            }
         } catch (PDOException $e) {
             $this->setFlash('error', $this->dbErrorMessage($e, 'Gagal menghapus sparepart.'));
         }
-        $this->redirect('/admin/katalog');
+
+        $this->redirect('/admin/sparepart');
     }
 
-    /**
-     * restockSparepart(): MENAMBAH stok sparepart sebanyak jumlah_tambah.
-     * Ini fitur restock yang diminta; stok dikurangi otomatis oleh Trigger saat ada pesanan,
-     * (lihat PesananController.php line 88, method store).
-     */
-    public function restockSparepart(int $id): void
+    public function restockSparepart(?int $id = null): void
     {
-        $this->requirePost('/admin/katalog');
-        // Ambil jumlah tambahan sebagai integer.
-        $jumlah = (int)$this->input('jumlah_tambah');
-        // Batas wajar 1 - 10000 per sekali restock (cegah salah ketik 99999999).
+        $this->requirePost('/admin/sparepart');
+
+        $id = $id ?? $this->queryInt('id_sparepart');
+        $jumlahRaw = $this->input('jumlah_tambah');
+        if ($jumlahRaw === '') {
+            $jumlahRaw = $this->input('jumlah_restock');
+        }
+        $jumlah = (int) $jumlahRaw;
+
         if ($jumlah < 1 || $jumlah > 10000) {
             $this->setFlash('error', 'Jumlah restock harus antara 1 dan 10.000.');
-            $this->redirect('/admin/katalog');
+            $this->redirect('/admin/sparepart');
         }
+
         try {
-            // Model menjalankan "stok = stok + jumlah" (penambahan atomik di database, bukan baca-hitung-tulis di PHP).
-            // ↳ models/KatalogModel.php -> restockSparepart($idSparepart, $jumlahTambah) : bool
-            $this->katalogModel->restockSparepart($id, $jumlah);
-            $this->setFlash('success', 'Stok berhasil ditambah sebanyak ' . $jumlah . '.');
+            if ($this->katalogModel->restockSparepart($id, $jumlah)) {
+                $this->setFlash('success', 'Stok berhasil ditambah sebanyak ' . $jumlah . '.');
+            } else {
+                $this->setFlash('error', 'Sparepart tidak ditemukan atau stok melebihi batas.');
+            }
+        } catch (InvalidArgumentException $e) {
+            $this->setFlash('error', $e->getMessage());
         } catch (PDOException $e) {
             $this->setFlash('error', $this->dbErrorMessage($e, 'Gagal menambah stok.'));
         }
-        $this->redirect('/admin/katalog');
+
+        $this->redirect('/admin/sparepart');
     }
 
-    // ================================================================
-    //  HELPER PRIVATE
-    // ================================================================
-
-    /**
-     * ubahStatusMitra(): kode bersama untuk verifikasiMitra (line 87)
-     * dan suspendMitra (line 97).
-     */
-    private function ubahStatusMitra(int $idMitra, string $statusBaru, string $pesanSukses): void
-    {
-        // Hanya POST.
-        $this->requirePost('/admin/katalog');
-        // Pastikan mitra ada.
-        // ↳ models/MitraMekanikModel.php -> getMitraById($idMitra) : array|null
-        if (!$this->mitraMekanikModel->getMitraById($idMitra)) {
-            $this->setFlash('error', 'Mitra tidak ditemukan.');
-            $this->redirect('/admin/katalog');
-        }
-        try {
-            // Ubah kolom status mitra.
-            // ↳ models/MitraMekanikModel.php -> updateStatusMitra($idMitra, $statusBaru) : bool
-            $this->mitraMekanikModel->updateStatusMitra($idMitra, $statusBaru);
-            $this->setFlash('success', $pesanSukses);
-        } catch (PDOException $e) {
-            $this->setFlash('error', $this->dbErrorMessage($e, 'Gagal mengubah status mitra.'));
-        }
-        $this->redirect('/admin/katalog');
-    }
-
-    /**
-     * bacaInputLayanan(): baca + validasi form layanan.
-     * Return: [$data, $error] ($error = null kalau valid).
-     */
     private function bacaInputLayanan(): array
     {
-        // Ambil isian.
-        $nama      = $this->input('nama_layanan');
-        $hargaMentah = $this->input('harga');
-        $deskripsi = $this->input('deskripsi');
-        // Susun data (harga diubah ke angka desimal).
-        $data = ['nama_layanan' => $nama, 'harga' => (float)$hargaMentah, 'deskripsi' => $deskripsi];
+        $tarif = $this->input('tarif_dasar');
+        if ($tarif === '') {
+            $tarif = $this->input('harga');
+        }
 
-        // Nama wajib & maksimal 100 karakter.
-        if ($nama === '' || mb_strlen($nama) > 100) {
-            return [$data, 'Nama layanan wajib diisi (maksimal 100 karakter).'];
-        }
-        // Harga harus angka dan lebih dari 0.
-        if (!is_numeric($hargaMentah) || (float)$hargaMentah <= 0) {
-            return [$data, 'Harga harus berupa angka lebih dari 0.'];
-        }
-        return [$data, null];
+        return [
+            'nama_layanan' => $this->input('nama_layanan'),
+            'kategori'     => $this->input('kategori', 'perawatan_rutin'),
+            'tarif_dasar'  => $tarif,
+        ];
     }
 
-    /**
-     * bacaInputSparepart(): baca + validasi form sparepart.
-     * @param bool $denganStok true saat TAMBAH (stok awal dibaca), false saat UBAH.
-     * Return: [$data, $error].
-     */
     private function bacaInputSparepart(bool $denganStok): array
     {
-        $nama        = $this->input('nama_sparepart');
-        $hargaMentah = $this->input('harga_satuan');
-        // Data dasar.
-        $data = ['nama_sparepart' => $nama, 'harga_satuan' => (float)$hargaMentah];
+        $nama = $this->input('nama');
+        if ($nama === '') {
+            $nama = $this->input('nama_sparepart');
+        }
 
-        if ($nama === '' || mb_strlen($nama) > 100) {
-            return [$data, 'Nama sparepart wajib diisi (maksimal 100 karakter).'];
+        $harga = $this->input('harga');
+        if ($harga === '') {
+            $harga = $this->input('harga_satuan');
         }
-        if (!is_numeric($hargaMentah) || (float)$hargaMentah <= 0) {
-            return [$data, 'Harga satuan harus berupa angka lebih dari 0.'];
-        }
-        // Stok awal hanya diperiksa saat mode tambah.
+
+        $data = [
+            'nama'  => $nama,
+            'harga' => $harga,
+        ];
+
         if ($denganStok) {
-            $stokMentah = $this->input('stok', '0');
-            $data['stok'] = (int)$stokMentah;
-            // Stok awal tidak boleh negatif dan harus bilangan bulat.
-            if (!ctype_digit($stokMentah)) {
-                return [$data, 'Stok awal harus bilangan bulat 0 atau lebih.'];
-            }
+            $data['stok'] = $this->input('stok', '0');
         }
-        return [$data, null];
+
+        return $data;
     }
 }
